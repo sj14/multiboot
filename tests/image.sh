@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run in a new scratch directory with a populated exFAT data.img.
+# Run in a new scratch directory with a populated ext4 or exFAT data.img.
 set -eu
 [[ ! -e usb.img && ! -e esp.img ]]
 truncate -s 256M esp.img

@@ -11,7 +11,7 @@ scripts = Path(__file__).resolve().parent
 
 
 def boot(expected, marker=None):
-    with sp.Popen([scripts / 'boot.sh', 'usb.img', '-m', '512'], stdin=sp.PIPE, stdout=sp.PIPE) as vm:
+    with sp.Popen([scripts / 'boot.sh', 'usb.img'], stdin=sp.PIPE, stdout=sp.PIPE) as vm:
         log = b''
         sent = False
         deadline = time.monotonic() + 180

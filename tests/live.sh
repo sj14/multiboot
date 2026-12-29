@@ -4,19 +4,29 @@ set -euo pipefail
 iso=$(realpath "$1")
 [[ -f $iso && $iso == *.iso ]]
 scripts=$(dirname "$(realpath "$0")")
+if [[ -z ${DATA_FS:-} ]]; then
+    for fs in ext4 exfat; do
+        DATA_FS=$fs "$scripts/live.sh" "$iso"
+    done
+    exit 0
+fi
+[[ $DATA_FS == ext4 || $DATA_FS == exfat ]]
 work=$(mktemp -d)
-echo "Test files: $work"
+echo "$DATA_FS test files: $work"
 cd "$work"
+trap 'rm -f -- "$work/data.img" "$work/esp.img" "$work/usb.img"' EXIT
 size=$(stat -c %s "$iso")
 truncate -s "$((size / 1048576 + 256))M" data.img
-if [[ ${DATA_FS:-ext4} == ext4 ]]; then
-    export DATA_FS=ext4
+if [[ $DATA_FS == ext4 ]]; then
     mkdir -p tree/isos
-    cp --reflink=auto "$iso" tree/isos/
+    cp --reflink=auto "$iso" tree/isos/live.iso
     mkfs.ext4 -q -m 0 -d tree data.img
+    rm -f -- "$work/tree/isos/live.iso"
 else
     mkfs.exfat data.img
-    python3 -Wignore::SyntaxWarning "$scripts/data.py" "$iso"
+    ln -s "$iso" live.iso
+    python3 -Wignore::SyntaxWarning "$scripts/data.py" live.iso
+    unlink live.iso
 fi
 "$scripts/image.sh"
 # Send Enter at the Multiboot and distribution menus, then capture the display.

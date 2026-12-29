@@ -56,6 +56,6 @@ nix flake check -L
 
 The rebuild asks Nix to compare outputs on this machine. Independent cross-host reproducibility remains to be verified. The menu test creates synthetic ISOs, executes their GRUB configurations and checks removal. The installer test requires KVM and runs inside a disposable NixOS VM.
 
-For a live test, supply a verified ISO and allow space for three copies plus overhead. `nix develop -c tests/live.sh /absolute/path/image.iso` boots a fresh VM without internal disks or networking. Use `nix develop -c env DATA_FS=exfat tests/live.sh /absolute/path/image.iso` for the alternative layout. Inspect `screen.ppm` and `guest.log` in the printed directory; timed key presses may need adjustment. Remove the scratch directory after review.
+For a live test, supply a verified ISO and allow space for three copies plus overhead. `nix develop -c tests/live.sh /absolute/path/image.iso` runs two fresh VMs in sequence, first ext4 and then exFAT, without internal disks or networking. To select a single layout set `DATA_FS=ext4` or `DATA_FS=exfat` before the command. Inspect `screen.ppm` and `guest.log` in the printed directory; timed key presses may need adjustment. Remove the scratch directory after review.
 
 See [PLAN.md](PLAN.md) for milestones. Licensed under [GPL-3.0-or-later](LICENSE). No code was copied from other multiboot projects.
