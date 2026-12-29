@@ -1,0 +1,12 @@
+[Unit]
+Description=Expose the multiboot ISO to the NixOS initrd
+DefaultDependencies=no
+After=systemd-udev-trigger.service
+Before=initrd-root-fs.target
+
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/multiboot/setup
+RemainAfterExit=yes

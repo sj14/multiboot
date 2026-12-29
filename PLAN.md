@@ -26,7 +26,7 @@ Target: x86_64 UEFI with Secure Boot disabled.
 | EFI, 256 MiB | FAT32 | `/EFI/BOOT/BOOTX64.EFI`, GRUB configuration |
 | Data, remaining space | ext4 (default) or exFAT | `/isos/` and personal files |
 
-Decision: Ubuntu Server reached the installer on ext4 and failed on exFAT. See [test results](COMPATIBILITY.md).
+Decision: keep ext4 as the default. Ubuntu Server boots natively on ext4 and with an additional initramfs on exFAT. See [test results](COMPATIBILITY.md).
 
 ### 1. Verify bootability first
 
@@ -61,3 +61,9 @@ Decision: Ubuntu Server reached the installer on ext4 and failed on exFAT. See [
 - Standalone Linux installer without Nix.
 - Ready-made image for graphical writers once partition and filesystem expansion to full drive capacity is solved.
 - Evaluate Secure Boot, legacy BIOS and Windows installation media separately for effort and maintainability.
+
+## Next steps after the Linux prototype
+
+- Validate more NixOS releases and the direct loop mount path. Keep unknown builds on their own boot configuration until tested.
+- Evaluate exFAT as a future default after more hardware tests. Keep the existing layout on update.
+- Investigate Windows separately: build iPXE wimboot from pinned source, boot WinPE from an unmodified user-provided ISO and verify access to `sources/install.wim` or `install.esd` after firmware handoff. The Linux initramfs cannot provide that access to Windows.

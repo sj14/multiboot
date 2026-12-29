@@ -13,7 +13,7 @@ nix build
 lsblk -o NAME,MODEL,SERIAL,SIZE,TRAN,RM,MOUNTPOINTS
 ```
 
-The default data filesystem is ext4. Use Linux to copy images; Windows and macOS lack native ext4 write support. For cross-platform copying, append `exfat` to the install command. Ubuntu Server 24.04.5 and 26.04.1 cannot boot from that layout. Changing filesystems later requires backing up and reinstalling.
+The default data filesystem is ext4. Use Linux to copy images; Windows and macOS lack native ext4 write support. For cross-platform copying, append `exfat` to the install command. The tested Ubuntu Server images use an additional initramfs on exFAT. Changing filesystems later requires backing up and reinstalling.
 
 Replace `/dev/sdX` with the whole USB disk. Check the displayed identity again before typing the requested confirmation. Keep the drive connected until the command finishes.
 
@@ -26,10 +26,10 @@ This creates a 256 MiB FAT32 EFI partition and a data partition named `MBDATA`. 
 ## Boot an ISO
 
 1. Verify the ISO against its publisher's checksums or signatures. Selecting an image runs code from it with full access to the machine.
-2. Copy the file to `MBDATA/isos/` directly. Use a simple name such as `ubuntu.iso` with a lowercase extension and no spaces. Eject safely.
-3. On a machine with Secure Boot disabled, select the USB drive in the firmware boot menu. Choose the ISO and then its own boot entry.
+2. Copy the file to `MBDATA/isos/` directly. Use a simple name such as `ubuntu.iso` with a lowercase extension and no spaces. Use only ASCII letters, digits, dots, underscores, `+` and `-`. Eject safely.
+3. On a machine with Secure Boot disabled, select the USB drive in the firmware boot menu. Choose the ISO. When an extension is selected, wait three seconds for automatic boot or press Esc for the original menu. Otherwise choose an entry in the ISO menu.
 
-GRUB scans the directory each time. It exports `iso_path` and loads the ISO's `/boot/grub/loopback.cfg`, with a separate fallback for NixOS. The live initramfs must also support locating the image on the chosen filesystem. A menu entry alone does not establish compatibility.
+GRUB scans the directory each time. It prefers native loopback boot. [Tested exceptions](COMPATIBILITY.md) for Ubuntu Server and NixOS use a supplemental initramfs. This temporarily makes the USB data partition read-only. Keep it connected throughout the session. A menu entry alone does not establish compatibility.
 
 ## Update
 
@@ -44,12 +44,13 @@ The updater checks the partition layout and filesystem labels, stages and verifi
 
 ## Build and test
 
-`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. The installer uses util-linux, systemd's udev tools, dosfstools, e2fsprogs, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
+`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. The EFI file embeds two supplemental CPIO archives built from [initrd](initrd) with musl, libexfat and libext2fs from the pinned nixpkgs sources. Inspect them with `nix build .#initrds` and `cpio -it < result/nixos.cpio`. The installer uses util-linux, systemd's udev tools, dosfstools, e2fsprogs, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
 
 ```sh
 nix build .#efi
 (cd result && sha256sum -c SHA256SUMS)
 nix build .#efi --rebuild
+nix develop -c python3 -Wignore::SyntaxWarning tests/extents.py
 nix develop -c python3 tests/check.py
 nix flake check -L
 ```

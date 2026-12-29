@@ -6,12 +6,15 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
+      initrds = import ./initrd { inherit pkgs; };
       efi = pkgs.runCommand "multiboot-efi" { nativeBuildInputs = [ pkgs.grub2_efi ]; } ''
         mkdir -p $out
         export SOURCE_DATE_EPOCH=1700000000
         grub-mkstandalone -O x86_64-efi --locales= --fonts= --themes= \
           --modules='part_gpt fat exfat iso9660 loopback normal regexp linux serial' \
-          -o $out/BOOTX64.EFI boot/grub/grub.cfg=${./grub.cfg}
+          -o $out/BOOTX64.EFI boot/grub/grub.cfg=${./grub.cfg} \
+          linux.cfg=${./profiles/linux.cfg} nixos.sha256=${./profiles/nixos.sha256} \
+          ubuntu.cpio=${initrds}/ubuntu.cpio nixos.cpio=${initrds}/nixos.cpio
         cd $out
         sha256sum BOOTX64.EFI > SHA256SUMS
       '';
@@ -33,7 +36,7 @@
         installer = self.packages.${system}.default;
       };
       packages.${system} = {
-        inherit efi;
+        inherit efi initrds;
         default = pkgs.writeShellApplication {
           name = "multiboot";
           runtimeInputs = tools;
@@ -56,6 +59,7 @@
         };
         OVMF = "${pkgs.OVMF.fd}/FV";
         EFI = "${efi}/BOOTX64.EFI";
+        INITRDS = "${initrds}";
       };
     };
 }

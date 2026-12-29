@@ -23,6 +23,8 @@ jobs:
           extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
       - name: Test installation and updates in a Linux VM
         run: nix flake check -L
+      - name: Verify fragmented and sparse ISO mappings
+        run: nix develop -c python3 -Wignore::SyntaxWarning tests/extents.py
       - name: Boot the removable EFI image in QEMU
         run: nix develop -c python3 tests/check.py
       - uses: actions/download-artifact@v4
