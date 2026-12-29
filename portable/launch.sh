@@ -8,6 +8,7 @@ if [ "$name" = multiboot ]; then
         *:*|*';'*) echo "Extract to a directory without ':' or ';'." >&2; exit 1 ;;
     esac
     export PATH="$root/bin" LC_ALL=C EFI="$root/BOOTX64.EFI"
+    export BIOS="$root/bios"
     export MKE2FS_CONFIG="$root/mke2fs.conf"
     export GCONV_PATH="$root/lib/gconv"
     name=bash

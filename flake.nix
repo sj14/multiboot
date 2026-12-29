@@ -1,5 +1,5 @@
 {
-  description = "UEFI multiboot USB for Linux ISOs";
+  description = "UEFI and BIOS multiboot USB for Linux ISOs";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   outputs =
     { self, nixpkgs }:
@@ -7,7 +7,8 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       windows = import ./windows { inherit pkgs; };
-      portable = import ./portable { inherit pkgs efi tools; };
+      portable = import ./portable { inherit pkgs efi bios tools; };
+      bios = import ./grub/bios.nix { inherit pkgs initrds; };
       grub = import ./grub { inherit pkgs; };
       initrds = import ./initrd { inherit pkgs; };
       efi = pkgs.runCommand "multiboot-efi" { nativeBuildInputs = [ grub ]; } ''
@@ -48,7 +49,7 @@
         };
       };
       packages.${system} = {
-        inherit efi initrds;
+        inherit efi bios initrds;
         portable = portable.package;
         sources = pkgs.runCommand "multiboot-sources" { } ''
           mkdir -p sources "$out"
@@ -65,6 +66,7 @@
           runtimeInputs = tools;
           text = ''
             export EFI=${efi}/BOOTX64.EFI
+            export BIOS=${bios}
           ''
           + builtins.readFile ./installer.sh;
         };
@@ -82,6 +84,7 @@
         };
         OVMF = "${pkgs.OVMF.fd}/FV";
         EFI = "${efi}/BOOTX64.EFI";
+        BIOS = "${bios}";
         INITRDS = "${initrds}";
       };
     };

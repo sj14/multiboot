@@ -10,11 +10,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: cachix/install-nix-action@v31
-      - run: nix build .#efi
+      - run: |
+          nix build .#efi
+          nix build .#bios -o result-bios
+          mkdir reference
+          cp result/BOOTX64.EFI result-bios/{mbr.bin,core.img,BIOS.TAR} reference/
       - uses: actions/upload-artifact@v4
         with:
           name: reference
-          path: result/BOOTX64.EFI
+          path: reference/
   check:
     needs: independent
     runs-on: ubuntu-latest
@@ -27,18 +31,22 @@ jobs:
         run: nix flake check -L
       - name: Verify fragmented and sparse ISO mappings
         run: nix develop -c python3 -Wignore::SyntaxWarning tests/extents.py
-      - name: Boot the removable EFI image in QEMU
+      - name: Boot the same USB images with SeaBIOS and OVMF
         timeout-minutes: 20
         run: nix develop -c python3 tests/check.py
       - uses: actions/download-artifact@v4
         with:
           name: reference
           path: reference
-      - name: Compare repeated EFI builds
+      - name: Compare repeated BIOS and EFI builds
         run: |
           nix build .#efi
           cmp result/BOOTX64.EFI reference/BOOTX64.EFI
-          nix build .#efi --rebuild
+          nix build .#bios -o result-bios
+          for file in mbr.bin core.img BIOS.TAR; do
+            cmp "result-bios/$file" "reference/$file"
+          done
+          nix build .#efi .#bios --no-link --rebuild
           cd result
           sha256sum --check SHA256SUMS
       - name: Package the tested Linux installer
@@ -48,6 +56,9 @@ jobs:
           cp result/BOOTX64.EFI result-portable/multiboot-linux-x86_64.tar.gz release/
           cd release
           tar -xOzf multiboot-linux-x86_64.tar.gz multiboot-linux-x86_64/BOOTX64.EFI | cmp - BOOTX64.EFI
+          for file in mbr.bin core.img BIOS.TAR; do
+            tar -xOzf multiboot-linux-x86_64.tar.gz "multiboot-linux-x86_64/bios/$file" | cmp - "../result-bios/$file"
+          done
           sha256sum BOOTX64.EFI multiboot-linux-x86_64.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:

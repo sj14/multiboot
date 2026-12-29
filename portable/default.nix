@@ -1,4 +1,4 @@
-{ pkgs, efi, tools }:
+{ pkgs, efi, bios, tools }:
 let
   inherit (pkgs) lib;
   bash = pkgs.bashNonInteractive;
@@ -41,6 +41,7 @@ in {
     install -m755 ${./launch.sh} multiboot
     cp ${../installer.sh} installer.sh
     cp ${efi}/BOOTX64.EFI .
+    cp -r ${bios} bios
     cp ${pkgs.e2fsprogs.out}/etc/mke2fs.conf .
     cp ${../README.md} README.md
     cp ${../LICENSE} LICENSE

@@ -1,5 +1,5 @@
-{ pkgs }:
-pkgs.grub2_efi.overrideAttrs (old: {
+{ pkgs, package ? pkgs.grub2_efi }:
+package.overrideAttrs (old: {
   postPatch = old.postPatch + ''
     cp ${./mbconfig.c} grub-core/commands/mbconfig.c
     cp ${./mbwindows.c} grub-core/commands/mbwindows.c
@@ -8,6 +8,7 @@ pkgs.grub2_efi.overrideAttrs (old: {
       name = mbconfig;
       common = commands/mbconfig.c;
       enable = x86_64_efi;
+      enable = i386_pc;
     };
     module = {
       name = mbwindows;

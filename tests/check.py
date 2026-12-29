@@ -28,10 +28,13 @@ def boot(expected, marker, escape=False):
 
 
 def boot_once(expected, marker, escape):
-    # Advance firmware time by guest instructions so a descheduled CI runner
-    # cannot consume OVMF's USB timeout. Instruction counting requires TCG.
-    command = [scripts / 'boot.sh', 'usb.img', '-icount', 'shift=3,sleep=off']
-    env = dict(os.environ, ACCEL='tcg', MEMORY='1024')
+    command = [scripts / 'boot.sh', 'usb.img']
+    env = dict(os.environ, MEMORY='1024')
+    if env['FIRMWARE'] == 'uefi':
+        # Protect OVMF's USB timeout from host scheduling. SeaBIOS needs
+        # a real-time clock for the interruptible GRUB countdown.
+        command.extend(['-icount', 'shift=3,sleep=off'])
+        env['ACCEL'] = 'tcg'
     with sp.Popen(command, env=env, stdin=sp.PIPE, stdout=sp.PIPE) as vm:
         log = b''
         sent = False
@@ -115,11 +118,16 @@ def check(filesystem):
             if name:
                 (Path('data/isos') / name).unlink()
         run(scripts / 'image.sh')
-        if name == 'second.iso':
-            boot(name, 'Original GRUB menu')
-            boot(name, marker, escape=True)
-        else:
-            boot(name, marker)
+        for firmware in ('bios', 'uefi'):
+            print(f'Firmware: {firmware}', flush=True)
+            os.environ['FIRMWARE'] = firmware
+            if name == 'second.iso':
+                boot(name, 'Original GRUB menu')
+                boot(name, marker, escape=True)
+            elif name == 'windows.iso' and firmware == 'bios':
+                boot(name, 'Windows Setup requires UEFI')
+            else:
+                boot(name, marker)
         Path('usb.img').unlink()
         Path('esp.img').unlink()
 

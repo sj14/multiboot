@@ -7,7 +7,7 @@ An independent open-source project for booting multiple Linux ISOs and Windows i
 1. Back up the drive. Initial installation repartitions it.
 2. Prepare the drive once under Linux.
 3. Copy unmodified ISO files into `/isos/` and eject the drive.
-4. Select the USB drive in the target machine's UEFI menu and choose an ISO in GRUB.
+4. Select the USB drive in the firmware menu and choose an ISO in GRUB.
 
 Use a file manager to add, replace or remove images. GRUB rebuilds the menu on every boot. Everything works offline.
 
@@ -19,11 +19,12 @@ Multiboot builds GRUB and its modules from the nixpkgs revision pinned in `flake
 
 ## First release (v0.1.0)
 
-Target: x86_64 UEFI with Secure Boot disabled.
+Target: x86_64 UEFI with Secure Boot disabled or legacy BIOS. Windows requires UEFI.
 
 | GPT partition | Filesystem | Contents |
 | --- | --- | --- |
-| EFI, 256 MiB | FAT32 | `/EFI/BOOT/BOOTX64.EFI`, GRUB configuration |
+| BIOS boot, 2 MiB | Raw | GRUB core at LBA 2048 |
+| EFI, 256 MiB | FAT32 | `/EFI/BOOT/BOOTX64.EFI`, `BIOS.TAR` |
 | Data, remaining space | exFAT (default) or ext4 | `/isos/` and personal files |
 
 Decision: use exFAT by default for new drives. Both layouts use the same boot selection rules. See [test results](COMPATIBILITY.md).
@@ -31,7 +32,7 @@ Decision: use exFAT by default for new drives. Both layouts use the same boot se
 ### 1. Verify bootability first
 
 - Build a test image with a Nix flake and GRUB with the local `mbconfig` module. Use the removable media path without changing firmware entries.
-- Boot QEMU with OVMF, fresh UEFI variables and only the USB drive.
+- Boot QEMU with SeaBIOS and OVMF, fresh firmware state and only the USB drive.
 - Test Ubuntu Live and NixOS first. Verify that each finds its ISO on exFAT and reaches the live system. Seeing GRUB alone is insufficient.
 - Document missing early exFAT support and evaluate alternatives before settling on a filesystem.
 
@@ -46,7 +47,7 @@ Decision: use exFAT by default for new drives. Both layouts use the same boot se
 
 - Provide Linux `install` and `update` commands via `nix run` and a portable x86-64 archive with bundled tools. Test both against the same disposable USB disk layout.
 - Display model, size and path, reject system drives and require explicit confirmation before wiping.
-- Validate the layout before updating only EFI boot files. Compare data checksums before and after updates.
+- Validate the layout before updating both boot loaders. Compare data checksums before and after updates.
 - Add, replace and remove an ISO. Verify the menu reflects each change after reboot.
 
 ### 4. Release
@@ -59,7 +60,7 @@ Decision: use exFAT by default for new drives. Both layouts use the same boot se
 ## Future options
 
 - Ready-made image for graphical writers once partition and filesystem expansion to full drive capacity is solved.
-- Evaluate Secure Boot and legacy BIOS separately for effort and maintainability.
+- Evaluate Secure Boot support.
 
 ## Next steps after the boot prototypes
 

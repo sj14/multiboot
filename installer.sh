@@ -1,4 +1,4 @@
-# Both launchers provide Bash with errexit, nounset, pipefail and EFI set.
+# Both launchers provide Bash with errexit, nounset, pipefail, EFI and BIOS.
 fail() {
     echo "$*" >&2
     exit 1
@@ -21,10 +21,16 @@ partition_type() {
 }
 [[ $EUID == 0 ]] || fail 'Run as root.'
 [[ -f $EFI && -r $EFI && -s $EFI ]] || fail 'Missing or unreadable BOOTX64.EFI.'
+for file in mbr.bin core.img BIOS.TAR; do
+    [[ -f $BIOS/$file && -r $BIOS/$file && -s $BIOS/$file ]] || fail "Missing BIOS file: $file"
+done
+[[ $(stat -c %s "$BIOS/mbr.bin") == 440 ]] || fail 'Invalid MBR code size.'
+[[ $(stat -c %s "$BIOS/core.img") -le 2097152 ]] || fail 'BIOS image too large.'
 disk=$2
 [[ $disk =~ ^/dev/sd[a-z]+$ && -b $disk ]] || fail 'Expected a whole /dev/sdX USB disk.'
-esp=${disk}1
-data=${disk}2
+bios_partition=${disk}1
+esp=${disk}2
+data=${disk}3
 identity=$(lsblk -dnro MAJ:MIN,DISK-SEQ "$disk")
 [[ $identity =~ ^[0-9]+:[0-9]+[[:space:]][0-9]+$ ]] || fail 'Cannot identify this disk reliably.'
 check_disk() {
@@ -41,6 +47,7 @@ check_disk() {
     done <<< "$devices"
 }
 check_disk
+[[ $(blockdev --getss "$disk") == 512 ]] || fail 'BIOS boot requires 512-byte logical sectors.'
 lsblk -d -o PATH,MODEL,SIZE,SERIAL "$disk"
 if [[ $1 == install ]]; then
     echo "All data on $disk will be erased. Type ERASE $disk to confirm:"
@@ -49,6 +56,7 @@ if [[ $1 == install ]]; then
     check_disk
     sfdisk --lock=yes --wipe always --wipe-partitions always "$disk" <<LAYOUT
 label: gpt
+start=2048, size=2MiB, type=21686148-6449-6e6f-744e-656564454649, name=MultibootBIOS
 size=256MiB, type=U, name=MultibootEFI
 type=$(partition_type "$fs"), name=MultibootData
 LAYOUT
@@ -76,26 +84,39 @@ check_disk
 # Probe the disk directly; udev properties can lag behind formatting.
 [[ $(blkid -p -s PTTYPE -o value "$disk") == gpt ]] || fail 'Expected GPT.'
 sfdisk --verify "$disk"
-[[ $(lsblk -nrpo NAME "$disk") == "$(printf '%s\n' "$disk" "$esp" "$data")" ]] || fail 'Unexpected partitions.'
+[[ $(lsblk -nrpo NAME "$disk") == "$(printf '%s\n' "$disk" "$bios_partition" "$esp" "$data")" ]] || fail 'Expected BIOS, EFI and data partitions. Back up older drives and reinstall.'
+[[ $(<"/sys/class/block/${bios_partition##*/}/start") == 2048 ]] || fail 'Unexpected BIOS start sector.'
+[[ $(blockdev --getsize64 "$bios_partition") == 2097152 ]] || fail 'Unexpected BIOS partition size.'
 [[ $(blockdev --getsize64 "$esp") == 268435456 ]] || fail 'Unexpected EFI partition size.'
-check_partition() {
-    local partition=$disk$1
-    [[ $(blkid -p -s TYPE -o value "$partition") == "$2" && $(blkid -p -s LABEL -o value "$partition") == "$3" ]] || fail "Unexpected filesystem: $partition"
+check_type() {
     local type
     type=$(sfdisk --part-type "$disk" "$1")
-    [[ ${type,,} == "$4" ]] || fail "Unexpected partition type: $partition"
+    [[ ${type,,} == "$2" ]] || fail "Unexpected partition type: $disk$1"
 }
-check_partition 1 vfat MULTIBOOT c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+check_type 1 21686148-6449-6e6f-744e-656564454649
+check_type 2 c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+[[ $(blkid -p -s TYPE -o value "$esp") == vfat && $(blkid -p -s LABEL -o value "$esp") == MULTIBOOT ]] || fail 'Unexpected EFI filesystem.'
 fs=$(blkid -p -s TYPE -o value "$data")
 type_id=$(partition_type "$fs")
-check_partition 2 "$fs" MBDATA "$type_id"
+check_type 3 "$type_id"
+[[ $(blkid -p -s LABEL -o value "$data") == MBDATA ]] || fail 'Unexpected data label.'
 boot=::EFI/BOOT/BOOTX64.EFI
 if [[ $1 == update ]]; then
     mdir -i "$esp" "$boot" >/dev/null
+    mdir -i "$esp" ::BIOS.TAR >/dev/null
 fi
 check_disk
 mcopy -o -i "$esp" "$EFI" ::EFI/BOOT/NEW.EFI
 mtype -i "$esp" ::EFI/BOOT/NEW.EFI | cmp - "$EFI"
+mcopy -o -i "$esp" "$BIOS/BIOS.TAR" ::NEW.TAR
+mtype -i "$esp" ::NEW.TAR | cmp - "$BIOS/BIOS.TAR"
 mren -o -i "$esp" ::EFI/BOOT/NEW.EFI "$boot"
+mren -o -i "$esp" ::NEW.TAR ::BIOS.TAR
 sync "$esp"
+check_disk
+dd if="$BIOS/core.img" of="$bios_partition" conv=notrunc,fsync status=none
+cmp -n "$(stat -c %s "$BIOS/core.img")" "$BIOS/core.img" "$bios_partition"
+check_disk
+dd if="$BIOS/mbr.bin" of="$disk" bs=440 count=1 conv=notrunc,fsync status=none
+cmp -n 440 "$BIOS/mbr.bin" "$disk"
 echo 'Done. Copy trusted images into /isos/ on MBDATA.'

@@ -4,6 +4,7 @@ set -euo pipefail
 windows=false
 options=()
 if [[ ${1:-} == --windows ]]; then
+    [[ ${FIRMWARE:-uefi} == uefi ]] || { echo 'Windows Setup requires UEFI.' >&2; exit 1; }
     windows=true
     shift
     export DATA_FS=exfat MEMORY=6144

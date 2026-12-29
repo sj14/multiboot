@@ -36,15 +36,24 @@ pkgs.testers.runNixOSTest {
     machine.fail("multiboot install /dev/vda")
     machine.fail("multiboot update /dev/sda")
     machine.fail("echo NO | script -qec 'multiboot install /dev/sda' /dev/null")
+    # A two-partition prototype must never be treated as a BIOS-capable drive.
+    machine.succeed("printf 'label: gpt\\nsize=256MiB,type=U\\ntype=L\\n' | sfdisk /dev/sda")
+    machine.succeed("udevadm settle; sha256sum /dev/sda > /tmp/old-layout")
+    machine.fail("multiboot update /dev/sda")
+    machine.succeed("sha256sum -c /tmp/old-layout")
     for filesystem in ("exfat", "ext4"):
         option = "" if filesystem == "exfat" else " ext4"
         machine.succeed(f"echo 'ERASE /dev/sda' | script -qec 'multiboot install /dev/sda{option}' /dev/null")
-        machine.succeed(f"test $(blkid -s TYPE -o value /dev/sda2) = {filesystem}")
-        machine.succeed(f"mkdir -p {mountpoint} && mount /dev/sda2 {mountpoint} && echo sample >{mountpoint}/isos/example.iso")
+        machine.succeed(f"test $(blkid -p -s TYPE -o value /dev/sda3) = {filesystem}")
+        machine.succeed(f"mkdir -p {mountpoint} && mount /dev/sda3 {mountpoint} && echo sample >{mountpoint}/isos/example.iso")
         machine.fail("multiboot install /dev/sda")
         machine.fail("multiboot update /dev/sda")
-        machine.succeed(f"umount {mountpoint}; sha256sum /dev/sda2 > /tmp/before")
+        machine.succeed(f"umount {mountpoint}; sha256sum /dev/sda3 > /tmp/before")
+        machine.succeed("dd if=/dev/sda of=/tmp/mbr bs=512 count=1; sha256sum /dev/sda1 > /tmp/bios")
+        machine.succeed("dd if=/dev/zero of=/dev/sda1 bs=512 count=1; dd if=/dev/zero of=/dev/sda bs=440 count=1")
         machine.succeed("multiboot update /dev/sda")
+        machine.succeed("cmp -n 512 /tmp/mbr /dev/sda && sha256sum -c /tmp/bios")
+        machine.succeed("sfdisk --verify /dev/sda")
         machine.succeed("sha256sum -c /tmp/before")
   '';
 }

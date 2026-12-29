@@ -1,6 +1,10 @@
 # Compatibility
 
-Tests use QEMU x86-64, OVMF, a single emulated USB drive, no network and no internal disk. A successful test means the live environment or installer started. It does not cover installation to disk, persistence, real hardware or other versions.
+Tests use QEMU x86-64, a single emulated USB drive, no network and no internal disk. A successful test means the live environment or installer started. It does not cover installation to disk, persistence, real hardware or other versions.
+
+## UEFI (OVMF)
+
+The table records UEFI tests. Debian Live was retested on both filesystems with the three-partition drive.
 
 | Image | ext4 | exFAT | Boot method |
 | --- | --- | --- | --- |
@@ -9,6 +13,14 @@ Tests use QEMU x86-64, OVMF, a single emulated USB drive, no network and no inte
 | Debian Live 13.8.0 Standard amd64 | Live shell | Live shell | Assisted, `/boot/grub/grub.cfg` |
 | Arch Linux 2026.12.01 x86_64 | Live root shell | Live root shell | Native, `/boot/grub/loopback.cfg` |
 | NixOS Minimal 27.05pre1153835.c4761e97a7a1 | Live shell | Live shell | Assisted, `/EFI/BOOT/grub.cfg` |
+
+## Legacy BIOS (SeaBIOS)
+
+Debian Live 13.8.0 Standard amd64 reached the live shell on both ext4 and exFAT with the same assisted boot method as UEFI. Debian's GRUB configuration requests the EFI-only `efi_gop` and `efi_uga` modules even in BIOS mode. Their missing-module messages did not prevent booting.
+
+Arch Linux 2026.12.01 x86_64 reached its live root shell on both ext4 and exFAT using native loopback boot.
+
+Ubuntu Server and NixOS have not been verified under BIOS. The BIOS path requires a PC capable of booting GPT USB media and an x86-64 CPU for the supplied initramfs. Windows Setup is available only through UEFI.
 
 ## Checksums (SHA-256)
 

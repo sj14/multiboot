@@ -4,7 +4,7 @@ import shutil
 import subprocess
 
 commands = """
-bash chmod ls mkdir mktemp rmdir sync cmp udevadm
+bash chmod dd ls mkdir mktemp rmdir stat sync cmp udevadm
 blkid blockdev lsblk mount mountpoint sfdisk umount
 mkfs.vfat mkfs.ext4 mkfs.exfat mcopy mdir mmd mren mtype
 """.split()
