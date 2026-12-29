@@ -28,8 +28,11 @@ def boot(expected, marker, escape=False):
 
 
 def boot_once(expected, marker, escape):
-    command = [scripts / 'boot.sh', 'usb.img']
-    with sp.Popen(command, stdin=sp.PIPE, stdout=sp.PIPE) as vm:
+    # Advance firmware time by guest instructions so a descheduled CI runner
+    # cannot consume OVMF's USB timeout. Instruction counting requires TCG.
+    command = [scripts / 'boot.sh', 'usb.img', '-icount', 'shift=3,sleep=off']
+    env = dict(os.environ, ACCEL='tcg', MEMORY='1024')
+    with sp.Popen(command, env=env, stdin=sp.PIPE, stdout=sp.PIPE) as vm:
         log = b''
         sent = False
         escaped = False
