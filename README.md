@@ -2,7 +2,38 @@
 
 Boot Linux ISO files and experimental Windows 11 installation media from a USB drive on x86-64 UEFI computers. Once the drive is prepared, use any file manager to add or remove images. The target needs no installed OS. This is an experimental project; see [test results](COMPATIBILITY.md) before relying on it.
 
-## Prepare a drive
+## Prepare a drive without Nix
+
+Use an x86-64 Linux host with `/bin/sh`, running udev and kernel support for exFAT or ext4. The archive includes Bash, the disk utilities, their libraries and `BOOTX64.EFI`. No package installation or network connection is needed after downloading.
+
+Download `multiboot-linux-x86_64.tar.gz` and `SHA256SUMS` from the same trusted [GitHub release](https://github.com/sj14/multiboot/releases). Use an empty, private directory on a filesystem that supports symlinks and execution. Avoid `:` and `;` in the path. Keep the extracted directory together and protected from other users: you will run its contents as root. Verify that the archive reports `OK` before extracting it. Checksums detect corruption; trust in the release depends on GitHub and the publisher.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+```sh
+tar -xzf multiboot-linux-x86_64.tar.gz
+cd multiboot-linux-x86_64
+```
+
+For a previously prepared drive, skip to **Update**.
+
+**Initial installation erases the entire selected disk.** Back it up, disconnect unrelated removable drives, disable automount and unmount all partitions on the target. Use a normal host session. Only removable USB disks named `/dev/sdX` are supported. Check the model, serial, size and mount points:
+
+```sh
+./bin/lsblk -o NAME,MODEL,SERIAL,SIZE,TRAN,RM,MOUNTPOINTS
+```
+
+Replace `/dev/sdX` with the whole USB disk. Append `ext4` for a Linux-only drive. Verify the displayed identity before confirming. Keep the drive connected until the command finishes.
+
+```sh
+sudo ./multiboot install /dev/sdX
+```
+
+Continue with **Boot an ISO**.
+
+## Prepare a drive with Nix
 
 Use an x86-64 Linux host with Nix flakes, udev and kernel support for the chosen filesystem. Build as an ordinary user from this checkout. The installer targets removable USB disks named `/dev/sdX`. It does not support fixed disks, Secure Boot or legacy BIOS.
 
@@ -39,7 +70,13 @@ The tested German Windows 11 image reached Setup, and DISM read the edition list
 
 ## Update
 
-Back up the drive and unmount both partitions. Rebuild from the desired checkout, verify the device as above and run:
+Back up the drive, disable automount and unmount both partitions. Verify the device as above. From the newly verified and extracted release directory run:
+
+```sh
+sudo ./multiboot update /dev/sdX
+```
+
+Or, from the desired Nix checkout:
 
 ```sh
 nix build
@@ -56,15 +93,22 @@ The updater checks the partition layout and filesystem labels, stages and verifi
 nix build .#efi
 (cd result && sha256sum -c SHA256SUMS)
 nix build .#efi --rebuild
+nix build .#portable -o result-portable
 nix develop -c python3 -Wignore::SyntaxWarning tests/extents.py
 nix develop -c python3 tests/check.py
 nix flake check -L
 ```
 
-The rebuild asks Nix to compare outputs on this machine. Independent cross-host reproducibility remains to be verified. The menu test creates synthetic ISOs, executes their GRUB configurations and checks removal. The installer test requires KVM and runs inside a disposable NixOS VM.
+The rebuild asks Nix to compare outputs on this machine. Independent cross-host reproducibility remains to be verified. The menu test creates synthetic ISOs, executes their GRUB configurations and checks removal. Installer tests require KVM. The portable test extracts the archive into a chroot with no Nix store in a disposable VM and exercises both filesystems. The archive's `licenses/` directory contains installer dependency notices; their sources are in `sources/installer/` in `upstream-sources.tar.gz`.
 
 For a live test, supply a verified ISO and allow space for three copies plus overhead. `nix develop -c tests/live.sh /absolute/path/image.iso` runs two fresh VMs in sequence, first ext4 and then exFAT, without internal disks or networking. To select a single layout set `DATA_FS=ext4` or `DATA_FS=exfat` before the command. Inspect `screen.ppm` and `guest.log` in the printed directory; timed key presses may need adjustment. Remove the scratch directory after review.
 
 To test a local Windows image, run `nix develop -c tests/live.sh --windows /absolute/path/windows.iso`. This uses a temporary exFAT image, 6 GiB guest RAM, no target disk and one Enter key press. Set `BOOT_SECONDS=180` before the command on slow hosts. Inspect `screen.ppm` for the setup screen; a successful QEMU exit alone does not establish a successful boot.
 
-See [PLAN.md](PLAN.md) for milestones. Licensed under [GPL-3.0-or-later](LICENSE). No code was copied from other multiboot projects.
+## Release process
+
+Before tagging, update the [compatibility results](COMPATIBILITY.md), download instructions and `releases/vX.Y.Z.md`. Check the dependency versions and licenses against `flake.lock`. A pushed `vX.Y.Z` tag runs the normal checks and creates a GitHub release draft using the tested EFI artifact. Verify the downloads as above and review the test results and limitations before publishing manually.
+
+Multiboot is licensed under [GPL-3.0-or-later](LICENSE). The tagged source includes the local GRUB modules, helper programs and build instructions. `nix build .#sources` produces the upstream source archive with original license notices. For v0.1.0 it includes GRUB 2.14 (GPL-3.0-or-later), wimboot 2.9.0 and libexfat 1.4.0 (GPL-2.0-or-later), e2fsprogs 1.47.4 (see its `NOTICE` for component terms) and musl 1.2.6 (MIT; see `COPYRIGHT`). The pinned [nixpkgs tree](https://github.com/NixOS/nixpkgs/tree/a70507a5bf7d2cf17e49402ec3da4471a4d2867d) supplies packaging patches and toolchain definitions.
+
+See [PLAN.md](PLAN.md) for milestones.

@@ -4,11 +4,13 @@ import subprocess as sp
 import tempfile
 import time
 import os
+import re
 import selectors
 import shutil
 
 scripts = Path(__file__).resolve().parent
 images = ('first.iso', 'second.iso', 'unknown.iso', 'windows.iso')
+usb_failure = re.compile(rb'BdsDxe: failed to load [^\r\n]*(?:QEMU USB|USB\()[^\r\n]*[\r\n]')
 
 
 class FirmwareLoadError(RuntimeError):
@@ -40,9 +42,11 @@ def boot_once(expected, marker, escape):
                     if not chunk:
                         break
                     log += chunk
-                    if b"BdsDxe: failed to load" in log and b"QEMU USB" in log:
-                        raise FirmwareLoadError(f"Firmware failed to load USB: {log[-500:]}")
                     if b'Scan complete' not in log:
+                        # Wait for the complete OVMF line, including device and status.
+                        failure = usb_failure.search(log)
+                        if failure:
+                            raise FirmwareLoadError(failure.group().decode(errors='replace').strip())
                         continue
                     for name in images:
                         assert (f'Found /isos/{name}'.encode() in log) == (expected == name)
@@ -76,6 +80,7 @@ def check(filesystem):
     cfg = Path('tree/boot/grub/loopback.cfg')
     cfg.parent.mkdir(parents=True)
     for name in (*images, None):
+        print(f'Boot test: {filesystem}, {name or "empty directory"}', flush=True)
         files = []
         marker = None
         if name:

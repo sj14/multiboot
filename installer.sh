@@ -1,4 +1,4 @@
-# Invoked through writeShellApplication (bash, errexit, nounset, pipefail).
+# Both launchers provide Bash with errexit, nounset, pipefail and EFI set.
 fail() {
     echo "$*" >&2
     exit 1
@@ -20,6 +20,7 @@ partition_type() {
     esac
 }
 [[ $EUID == 0 ]] || fail 'Run as root.'
+[[ -f $EFI && -r $EFI && -s $EFI ]] || fail 'Missing or unreadable BOOTX64.EFI.'
 disk=$2
 [[ $disk =~ ^/dev/sd[a-z]+$ && -b $disk ]] || fail 'Expected a whole /dev/sdX USB disk.'
 esp=${disk}1
@@ -72,18 +73,22 @@ LAYOUT
     mmd -i "$esp" ::EFI ::EFI/BOOT
 fi
 check_disk
-[[ $(lsblk -dnro PTTYPE "$disk") == gpt ]] || fail 'Expected GPT.'
+# Probe the disk directly; udev properties can lag behind formatting.
+[[ $(blkid -p -s PTTYPE -o value "$disk") == gpt ]] || fail 'Expected GPT.'
 sfdisk --verify "$disk"
 [[ $(lsblk -nrpo NAME "$disk") == "$(printf '%s\n' "$disk" "$esp" "$data")" ]] || fail 'Unexpected partitions.'
 [[ $(blockdev --getsize64 "$esp") == 268435456 ]] || fail 'Unexpected EFI partition size.'
 check_partition() {
-    [[ $(blkid -p -s TYPE -o value "$1") == "$2" && $(blkid -p -s LABEL -o value "$1") == "$3" ]] || fail "Unexpected filesystem: $1"
-    [[ $(lsblk -dnro PARTTYPE "$1") == "$4" ]] || fail "Unexpected partition type: $1"
+    local partition=$disk$1
+    [[ $(blkid -p -s TYPE -o value "$partition") == "$2" && $(blkid -p -s LABEL -o value "$partition") == "$3" ]] || fail "Unexpected filesystem: $partition"
+    local type
+    type=$(sfdisk --part-type "$disk" "$1")
+    [[ ${type,,} == "$4" ]] || fail "Unexpected partition type: $partition"
 }
-check_partition "$esp" vfat MULTIBOOT c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+check_partition 1 vfat MULTIBOOT c12a7328-f81f-11d2-ba4b-00a0c93ec93b
 fs=$(blkid -p -s TYPE -o value "$data")
 type_id=$(partition_type "$fs")
-check_partition "$data" "$fs" MBDATA "$type_id"
+check_partition 2 "$fs" MBDATA "$type_id"
 boot=::EFI/BOOT/BOOTX64.EFI
 if [[ $1 == update ]]; then
     mdir -i "$esp" "$boot" >/dev/null

@@ -7,6 +7,7 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       windows = import ./windows { inherit pkgs; };
+      portable = import ./portable { inherit pkgs efi tools; };
       grub = import ./grub { inherit pkgs; };
       initrds = import ./initrd { inherit pkgs; };
       efi = pkgs.runCommand "multiboot-efi" { nativeBuildInputs = [ grub ]; } ''
@@ -35,12 +36,30 @@
       ];
     in
     {
-      checks.${system}.installer = import ./tests/installer.nix {
-        inherit pkgs;
-        installer = self.packages.${system}.default;
+      checks.${system} = {
+        installer = import ./tests/installer.nix {
+          inherit pkgs;
+          installer = self.packages.${system}.default;
+        };
+        portable = import ./tests/installer.nix {
+          inherit pkgs;
+          installer = portable.package;
+          portable = true;
+        };
       };
       packages.${system} = {
         inherit efi initrds;
+        portable = portable.package;
+        sources = pkgs.runCommand "multiboot-sources" { } ''
+          mkdir -p sources "$out"
+          cp -r ${portable.sources}/sources sources/installer
+          cp -r ${grub.src} sources/grub
+          cp -r ${pkgs.wimboot.src} sources/wimboot
+          cp -r ${pkgs.exfat.src} sources/exfat
+          cp ${pkgs.pkgsStatic.e2fsprogs.src} sources/e2fsprogs.tar.xz
+          cp ${pkgs.musl.src} sources/musl.tar.gz
+          tar --sort=name --mtime=@1 --owner=0 --group=0 -czf "$out/upstream-sources.tar.gz" sources
+        '';
         default = pkgs.writeShellApplication {
           name = "multiboot";
           runtimeInputs = tools;

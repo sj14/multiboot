@@ -1,12 +1,14 @@
 name: Build and boot
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
 permissions:
   contents: read
 jobs:
   independent:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: cachix/install-nix-action@v31
       - run: nix build .#efi
       - uses: actions/upload-artifact@v4
@@ -17,7 +19,7 @@ jobs:
     needs: independent
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: cachix/install-nix-action@v31
         with:
           extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
@@ -26,6 +28,7 @@ jobs:
       - name: Verify fragmented and sparse ISO mappings
         run: nix develop -c python3 -Wignore::SyntaxWarning tests/extents.py
       - name: Boot the removable EFI image in QEMU
+        timeout-minutes: 20
         run: nix develop -c python3 tests/check.py
       - uses: actions/download-artifact@v4
         with:
@@ -38,9 +41,45 @@ jobs:
           nix build .#efi --rebuild
           cd result
           sha256sum --check SHA256SUMS
+      - name: Package the tested Linux installer
+        run: |
+          nix build .#portable -o result-portable
+          mkdir release
+          cp result/BOOTX64.EFI result-portable/multiboot-linux-x86_64.tar.gz release/
+          cd release
+          tar -xOzf multiboot-linux-x86_64.tar.gz multiboot-linux-x86_64/BOOTX64.EFI | cmp - BOOTX64.EFI
+          sha256sum BOOTX64.EFI multiboot-linux-x86_64.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: multiboot-efi
-          path: |
-            result/BOOTX64.EFI
-            result/SHA256SUMS
+          name: multiboot-release
+          path: release/
+          if-no-files-found: error
+  release:
+    needs: check
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - run: nix build .#sources
+      - uses: actions/download-artifact@v4
+        with:
+          name: multiboot-release
+          path: release
+      - name: Create a draft from the tested files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cd release
+          sha256sum --check SHA256SUMS
+          cp ../result/upstream-sources.tar.gz .
+          sha256sum upstream-sources.tar.gz >> SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
+            --title "Multiboot $GITHUB_REF_NAME" \
+            --notes-file "../releases/$GITHUB_REF_NAME.md" \
+            BOOTX64.EFI multiboot-linux-x86_64.tar.gz SHA256SUMS upstream-sources.tar.gz

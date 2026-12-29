@@ -44,7 +44,7 @@ Decision: use exFAT by default for new drives. Both layouts use the same boot se
 
 ### 3. Installation and updates
 
-- Provide Linux `install` and `update` commands via `nix run`.
+- Provide Linux `install` and `update` commands via `nix run` and a portable x86-64 archive with bundled tools. Test both against the same disposable USB disk layout.
 - Display model, size and path, reject system drives and require explicit confirmation before wiping.
 - Validate the layout before updating only EFI boot files. Compare data checksums before and after updates.
 - Add, replace and remove an ISO. Verify the menu reflects each change after reboot.
@@ -58,7 +58,6 @@ Decision: use exFAT by default for new drives. Both layouts use the same boot se
 
 ## Future options
 
-- Standalone Linux installer without Nix.
 - Ready-made image for graphical writers once partition and filesystem expansion to full drive capacity is solved.
 - Evaluate Secure Boot and legacy BIOS separately for effort and maintainability.
 
