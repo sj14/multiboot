@@ -4,7 +4,21 @@ fail() {
     exit 1
 }
 
-[[ $# == 2 && ($1 == install || $1 == update) ]] || fail 'Usage: multiboot {install|update} /dev/sdX'
+usage='Usage: multiboot install /dev/sdX [ext4|exfat] OR multiboot update /dev/sdX'
+case ${1:-} in
+    install) [[ $# == 2 || $# == 3 ]] || fail "$usage" ;;
+    update) [[ $# == 2 ]] || fail "$usage" ;;
+    *) fail "$usage" ;;
+esac
+fs=${3-ext4}
+[[ $fs == ext4 || $fs == exfat ]] || fail "$usage"
+partition_type() {
+    case $1 in
+        ext4) echo 0fc63daf-8483-4772-8e79-3d69d8477de4 ;;
+        exfat) echo ebd0a0a2-b9e5-4433-87c0-68b6b72699c7 ;;
+        *) fail 'Unsupported data filesystem.' ;;
+    esac
+}
 [[ $EUID == 0 ]] || fail 'Run as root.'
 disk=$2
 [[ $disk =~ ^/dev/sd[a-z]+$ && -b $disk ]] || fail 'Expected a whole /dev/sdX USB disk.'
@@ -35,17 +49,24 @@ if [[ $1 == install ]]; then
     sfdisk --lock=yes --wipe always --wipe-partitions always "$disk" <<LAYOUT
 label: gpt
 size=256MiB, type=U, name=MultibootEFI
-type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=MultibootData
+type=$(partition_type "$fs"), name=MultibootData
 LAYOUT
     udevadm settle
     check_disk
     mkfs.vfat -F 32 -n MULTIBOOT "$esp"
     check_disk
-    mkfs.exfat -L MBDATA "$data"
+    if [[ $fs == ext4 ]]; then
+        mkfs.ext4 -m 0 -L MBDATA "$data"
+    else
+        mkfs.exfat -L MBDATA "$data"
+    fi
     dir=$(mktemp -d)
     trap 'mountpoint -q "$dir" && umount "$dir"; rmdir "$dir"' EXIT
-    mount -t exfat -o nodev,nosuid,noexec "$data" "$dir"
+    mount -t "$fs" -o nodev,nosuid,noexec "$data" "$dir"
     mkdir "$dir/isos"
+    if [[ $fs == ext4 ]]; then
+        chmod 1777 "$dir" "$dir/isos"
+    fi
     umount "$dir"
     check_disk
     mmd -i "$esp" ::EFI ::EFI/BOOT
@@ -60,7 +81,9 @@ check_partition() {
     [[ $(lsblk -dnro PARTTYPE "$1") == "$4" ]] || fail "Unexpected partition type: $1"
 }
 check_partition "$esp" vfat MULTIBOOT c12a7328-f81f-11d2-ba4b-00a0c93ec93b
-check_partition "$data" exfat MBDATA ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+fs=$(blkid -p -s TYPE -o value "$data")
+type_id=$(partition_type "$fs")
+check_partition "$data" "$fs" MBDATA "$type_id"
 boot=::EFI/BOOT/BOOTX64.EFI
 if [[ $1 == update ]]; then
     mdir -i "$esp" "$boot" >/dev/null

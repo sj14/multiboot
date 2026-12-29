@@ -4,6 +4,7 @@ Tests use QEMU x86-64, OVMF, a single emulated USB drive, no network and no inte
 
 | Image | Data filesystem | Boot method | Result |
 | --- | --- | --- | --- |
+| Ubuntu 24.04.5 Live Server amd64 | ext4 | ISO `loopback.cfg` | Passed: installer language selection |
 | Ubuntu 24.04.5 Live Server amd64 | exFAT | ISO `loopback.cfg` | Failed in initramfs: `Could not find the ISO /isos/ubuntu.iso` |
 
 ## Checksums (SHA-256)

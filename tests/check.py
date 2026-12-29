@@ -5,6 +5,7 @@ import tempfile
 import time
 import os
 import selectors
+import shutil
 
 scripts = Path(__file__).resolve().parent
 
@@ -24,7 +25,7 @@ def boot(expected, marker=None):
                     log += chunk
                     if b'Scan complete' not in log:
                         continue
-                    for name in ('first.iso', 'second.iso'):
+                    for name in ('first.iso', 'second.iso', 'unknown.iso'):
                         assert (f'Found /isos/{name}'.encode() in log) == (expected == name)
                     if not marker or marker.encode() in log:
                         return
@@ -41,22 +42,43 @@ def run(*args):
     sp.run(args, check=True)
 
 
-with tempfile.TemporaryDirectory() as work:
-    os.chdir(work)
+def check(filesystem):
+    os.environ["DATA_FS"] = filesystem
     run('truncate', '-s', '128M', 'data.img')
-    run('mkfs.exfat', 'data.img')
+    if filesystem == 'exfat':
+        run('mkfs.exfat', 'data.img')
+    else:
+        Path('data/isos').mkdir(parents=True)
     cfg = Path('tree/boot/grub/loopback.cfg')
     cfg.parent.mkdir(parents=True)
-    for name in ('first.iso', 'second.iso', None):
+    for name in ('first.iso', 'second.iso', 'unknown.iso', None):
         files = []
         marker = None
         if name:
-            marker = f'Loaded {name}'
-            cfg.write_text(f'echo "{marker}"\nsleep 10\n')
+            if name == 'unknown.iso':
+                cfg.unlink()
+                marker = 'Unsupported ISO'
+            else:
+                marker = f'Loaded /isos/{name}'
+                cfg.write_text('echo "Loaded $iso_path"\nsleep 10\n')
             run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', name, 'tree')
             files.append(name)
-        run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', *files)
+        if filesystem == 'exfat':
+            run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', *files)
+        else:
+            if name:
+                shutil.copyfile(name, Path('data/isos') / name)
+            run('mkfs.ext4', '-q', '-F', '-d', 'data', 'data.img')
+            if name:
+                (Path('data/isos') / name).unlink()
         run(scripts / 'image.sh')
         boot(name, marker)
         Path('usb.img').unlink()
         Path('esp.img').unlink()
+
+
+for filesystem in ('ext4', 'exfat'):
+    with tempfile.TemporaryDirectory() as work:
+        os.chdir(work)
+        check(filesystem)
+        os.chdir(scripts)

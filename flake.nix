@@ -22,6 +22,7 @@
         util-linux
         gptfdisk
         dosfstools
+        e2fsprogs
         exfatprogs
         mtools
       ];
@@ -48,7 +49,6 @@
           pkgs.libarchive
           pkgs.python3
           pkgs.xorriso
-          pkgs.e2fsprogs
         ];
         PYTHONPATH = pkgs.fetchurl {
           url = "https://files.pythonhosted.org/packages/21/87/cf1a983e08f6ba817318432ae2a5a76da0e028a632393280899bba661667/fattools-1.1.23-py3-none-any.whl";

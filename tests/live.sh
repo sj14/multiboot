@@ -9,7 +9,8 @@ echo "Test files: $work"
 cd "$work"
 size=$(stat -c %s "$iso")
 truncate -s "$((size / 1048576 + 256))M" data.img
-if [[ ${DATA_FS:-exfat} == ext4 ]]; then
+if [[ ${DATA_FS:-ext4} == ext4 ]]; then
+    export DATA_FS=ext4
     mkdir -p tree/isos
     cp --reflink=auto "$iso" tree/isos/
     mkfs.ext4 -q -m 0 -d tree data.img

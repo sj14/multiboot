@@ -24,7 +24,9 @@ Target: x86_64 UEFI with Secure Boot disabled.
 | GPT partition | Filesystem | Contents |
 | --- | --- | --- |
 | EFI, 256 MiB | FAT32 | `/EFI/BOOT/BOOTX64.EFI`, GRUB configuration |
-| Data, remaining space | exFAT | `/isos/` and personal files |
+| Data, remaining space | ext4 (default) or exFAT | `/isos/` and personal files |
+
+Decision: Ubuntu Server reached the installer on ext4 and failed on exFAT. See [test results](COMPATIBILITY.md).
 
 ### 1. Verify bootability first
 
