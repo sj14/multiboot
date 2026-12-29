@@ -11,7 +11,9 @@ scripts = Path(__file__).resolve().parent
 
 
 def boot(expected, marker=None):
-    with sp.Popen([scripts / 'boot.sh', 'usb.img'], stdin=sp.PIPE, stdout=sp.PIPE) as vm:
+    # Keep USB firmware timeouts independent of host scheduling.
+    command = [scripts / 'boot.sh', 'usb.img', '-icount', 'shift=3,sleep=off']
+    with sp.Popen(command, stdin=sp.PIPE, stdout=sp.PIPE) as vm:
         log = b''
         sent = False
         deadline = time.monotonic() + 180
@@ -44,6 +46,8 @@ def run(*args):
 
 def check(filesystem):
     os.environ["DATA_FS"] = filesystem
+    os.environ["MEMORY"] = "1024"
+    os.environ["ACCEL"] = "tcg"
     run('truncate', '-s', '128M', 'data.img')
     if filesystem == 'exfat':
         run('mkfs.exfat', 'data.img')
