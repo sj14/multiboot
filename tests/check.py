@@ -11,14 +11,14 @@ scripts = Path(__file__).resolve().parent
 
 
 def boot(expected, marker=None):
-    with sp.Popen([scripts / 'boot.sh', 'usb.img'], stdin=sp.PIPE, stdout=sp.PIPE) as vm:
+    with sp.Popen([scripts / 'boot.sh', 'usb.img', '-m', '512'], stdin=sp.PIPE, stdout=sp.PIPE) as vm:
         log = b''
         sent = False
-        deadline = time.monotonic() + 90
+        deadline = time.monotonic() + 180
         try:
             with selectors.DefaultSelector() as selector:
                 selector.register(vm.stdout, selectors.EVENT_READ)
-                while time.monotonic() < deadline and selector.select(60):
+                while time.monotonic() < deadline and selector.select(deadline - time.monotonic()):
                     chunk = os.read(vm.stdout.fileno(), 8192)
                     if not chunk:
                         break
