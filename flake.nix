@@ -1,0 +1,42 @@
+{
+  description = "UEFI multiboot USB for Linux ISOs";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  outputs = { self, nixpkgs }:
+    let
+      system = "x86_64-linux";
+      pkgs = nixpkgs.legacyPackages.${system};
+      efi = pkgs.runCommand "multiboot-efi" { nativeBuildInputs = [ pkgs.grub2_efi ]; } ''
+        mkdir -p $out
+        export SOURCE_DATE_EPOCH=1700000000
+        grub-mkstandalone -O x86_64-efi --locales= --fonts= --themes= \
+          --modules='part_gpt fat exfat iso9660 loopback normal regexp linux serial' \
+          -o $out/BOOTX64.EFI boot/grub/grub.cfg=${./grub.cfg}
+        cd $out
+        sha256sum BOOTX64.EFI > SHA256SUMS
+      '';
+      tools = with pkgs; [ coreutils diffutils systemdMinimal util-linux gptfdisk dosfstools exfatprogs mtools ];
+    in {
+      checks.${system}.installer = import ./tests/installer.nix {
+        inherit pkgs;
+        installer = self.packages.${system}.default;
+      };
+      packages.${system} = {
+        inherit efi;
+        default = pkgs.writeShellApplication {
+          name = "multiboot";
+          runtimeInputs = tools;
+          text = ''export EFI=${efi}/BOOTX64.EFI
+          '' + builtins.readFile ./installer.sh;
+        };
+      };
+      devShells.${system}.default = pkgs.mkShell {
+        packages = tools ++ [ pkgs.qemu_kvm pkgs.libarchive pkgs.python3 pkgs.xorriso ];
+        PYTHONPATH = pkgs.fetchurl {
+          url = "https://files.pythonhosted.org/packages/21/87/cf1a983e08f6ba817318432ae2a5a76da0e028a632393280899bba661667/fattools-1.1.23-py3-none-any.whl";
+          sha256 = "b5622b49db170b00b71abe8ace25783799fe47baa52a307ec8f3d5fdc103354e";
+        };
+        OVMF = "${pkgs.OVMF.fd}/FV";
+        EFI = "${efi}/BOOTX64.EFI";
+      };
+    };
+}
