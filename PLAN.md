@@ -15,7 +15,7 @@ Use a file manager to add, replace or remove images. GRUB rebuilds the menu on e
 
 [isoboot](https://github.com/nitingupta910/isoboot) uses the setup machine's `grub-install` to install GRUB on the USB drive. It too can boot a computer with no OS installed.
 
-Multiboot will build GRUB and its modules from the nixpkgs revision pinned in `flake.lock`. This lets us test and distribute the same boot files independently of the local GRUB installation. The target needs no GRUB installation, Nix or internal drive.
+Multiboot builds GRUB and its modules from the nixpkgs revision pinned in `flake.lock`. This lets us test and distribute the same boot files independently of the local GRUB installation. The target needs no GRUB installation, Nix or internal drive.
 
 ## First release (v0.1.0)
 
@@ -26,19 +26,19 @@ Target: x86_64 UEFI with Secure Boot disabled.
 | EFI, 256 MiB | FAT32 | `/EFI/BOOT/BOOTX64.EFI`, GRUB configuration |
 | Data, remaining space | exFAT (default) or ext4 | `/isos/` and personal files |
 
-Decision: use exFAT by default for new drives. Ubuntu Server boots natively on ext4 and with an additional initramfs on exFAT. See [test results](COMPATIBILITY.md).
+Decision: use exFAT by default for new drives. Both layouts use the same boot selection rules. See [test results](COMPATIBILITY.md).
 
 ### 1. Verify bootability first
 
-- Build a test image with a Nix flake and standard GRUB. Use the removable media path without changing firmware entries.
+- Build a test image with a Nix flake and GRUB with the local `mbconfig` module. Use the removable media path without changing firmware entries.
 - Boot QEMU with OVMF, fresh UEFI variables and only the USB drive.
 - Test Ubuntu Live and NixOS first. Verify that each finds its ISO on exFAT and reaches the live system. Seeing GRUB alone is insufficient.
 - Document missing early exFAT support and evaluate alternatives before settling on a filesystem.
 
 ### 2. ISO detection and compatibility
 
-- Scan `/isos/*.iso` at boot and prefer each image's `boot/grub/loopback.cfg` where possible.
-- Keep custom parameters in separate distribution configurations. Flag unknown images as unsupported.
+- Scan `/isos/*.iso` at boot. Run the original GRUB menu with a common supplemental initramfs, or use native loopback mode.
+- Choose the boot path from available configuration files. Keep names, release numbers and distribution-specific kernel paths out of the boot logic.
 - Additional candidates: Arch Linux, Debian Live, Fedora, Linux Mint, SystemRescue, GParted Live and Clonezilla.
 - Publish version, checksum, boot method and result per ISO. Claim support only for tested variants that passed.
 
@@ -64,6 +64,6 @@ Decision: use exFAT by default for new drives. Ubuntu Server boots natively on e
 
 ## Next steps after the Linux prototype
 
-- Validate more NixOS releases and the direct loop mount path. Keep unknown builds on their own boot configuration until tested.
+- Validate more NixOS releases and the direct loop mount path. Test images with different early userspace tools and device discovery timing.
 - Verify the default exFAT layout on physical hardware. Keep the existing layout on update.
 - Investigate Windows separately: build iPXE wimboot from pinned source, boot WinPE from an unmodified user-provided ISO and verify access to `sources/install.wim` or `install.esd` after firmware handoff. The Linux initramfs cannot provide that access to Windows.

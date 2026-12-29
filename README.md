@@ -13,7 +13,7 @@ nix build
 lsblk -o NAME,MODEL,SERIAL,SIZE,TRAN,RM,MOUNTPOINTS
 ```
 
-New drives use exFAT by default so files can be copied from Linux, Windows and macOS. For ext4, append `ext4` to the install command. Updates preserve the existing filesystem. The tested Ubuntu Server images use an additional initramfs on exFAT. Changing filesystems later requires backing up and reinstalling.
+New drives use exFAT by default so files can be copied from Linux, Windows and macOS. For ext4, append `ext4` to the install command. Updates preserve the existing filesystem. Changing filesystems later requires backing up and reinstalling.
 
 Replace `/dev/sdX` with the whole USB disk. Check the displayed identity again before typing the requested confirmation. Keep the drive connected until the command finishes.
 
@@ -27,9 +27,9 @@ This creates a 256 MiB FAT32 EFI partition and a data partition named `MBDATA`. 
 
 1. Verify the ISO against its publisher's checksums or signatures. Selecting an image runs code from it with full access to the machine.
 2. Copy the file to `MBDATA/isos/` directly. Use a simple name such as `ubuntu.iso` with a lowercase extension and no spaces. Use only ASCII letters, digits, dots, underscores, `+` and `-`. Eject safely.
-3. On a machine with Secure Boot disabled, select the USB drive in the firmware boot menu. Choose the ISO. When an extension is selected, wait three seconds for automatic boot or press Esc for the original menu. Otherwise choose an entry in the ISO menu.
+3. On a machine with Secure Boot disabled, select the USB drive in the firmware boot menu. Choose the ISO. If prompted, wait three seconds for assisted boot or press Esc for native boot. Choose an entry in the ISO menu.
 
-GRUB scans the directory each time. It prefers native loopback boot. [Tested exceptions](COMPATIBILITY.md) for Ubuntu Server and NixOS use a supplemental initramfs. This temporarily makes the USB data partition read-only. Keep it connected throughout the session. A menu entry alone does not establish compatibility.
+GRUB scans the directory on each boot. Images with a standard GRUB menu use a common supplemental initramfs. Images with only `loopback.cfg` use their own loopback support. Assisted boot makes the USB data partition read-only for the session. Keep the drive connected. See [boot methods and limitations](COMPATIBILITY.md) if an image fails to start.
 
 ## Update
 
@@ -44,7 +44,7 @@ The updater checks the partition layout and filesystem labels, stages and verifi
 
 ## Build and test
 
-`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. The EFI file embeds two supplemental CPIO archives built from [initrd](initrd) with musl, libexfat and libext2fs from the pinned nixpkgs sources. Inspect them with `nix build .#initrds` and `cpio -it < result/nixos.cpio`. The installer uses util-linux, systemd's udev tools, dosfstools, e2fsprogs, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
+`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. Nix builds GRUB from source with the [mbconfig module](grub/mbconfig.c). The EFI file embeds one supplemental CPIO archive built from [initrd](initrd) with musl, libexfat and libext2fs. Inspect it with `nix build .#initrds` and `cpio -it < result/multiboot.cpio`. The installer uses util-linux, systemd's udev tools, dosfstools, e2fsprogs, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
 
 ```sh
 nix build .#efi

@@ -54,7 +54,7 @@ def fragmented_exfat(first, last):
 
 with tempfile.TemporaryDirectory() as work:
     os.chdir(work)
-    run('bsdtar', '-xf', Path(os.environ['INITRDS']) / 'nixos.cpio', 'multiboot')
+    run('bsdtar', '-xf', Path(os.environ['INITRDS']) / 'multiboot.cpio', 'multiboot')
     first = b'a' * 65536
     last = b'b' * 2048
     fragmented_exfat(first, last)

@@ -6,15 +6,15 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
+      grub = import ./grub { inherit pkgs; };
       initrds = import ./initrd { inherit pkgs; };
-      efi = pkgs.runCommand "multiboot-efi" { nativeBuildInputs = [ pkgs.grub2_efi ]; } ''
+      efi = pkgs.runCommand "multiboot-efi" { nativeBuildInputs = [ grub ]; } ''
         mkdir -p $out
         export SOURCE_DATE_EPOCH=1700000000
-        grub-mkstandalone -O x86_64-efi --locales= --fonts= --themes= \
-          --modules='part_gpt fat exfat iso9660 loopback normal regexp linux serial' \
+        grub-mkstandalone -O x86_64-efi --locales= --fonts=unicode --themes= \
+          --modules='part_gpt fat exfat iso9660 loopback normal regexp linux serial configfile mbconfig' \
           -o $out/BOOTX64.EFI boot/grub/grub.cfg=${./grub.cfg} \
-          linux.cfg=${./profiles/linux.cfg} nixos.sha256=${./profiles/nixos.sha256} \
-          ubuntu.cpio=${initrds}/ubuntu.cpio nixos.cpio=${initrds}/nixos.cpio
+          multiboot.cpio=${initrds}/multiboot.cpio
         cd $out
         sha256sum BOOTX64.EFI > SHA256SUMS
       '';

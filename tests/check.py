@@ -10,7 +10,7 @@ import shutil
 scripts = Path(__file__).resolve().parent
 
 
-def boot(expected, marker, assisted):
+def boot(expected, marker, escape=False):
     command = [scripts / 'boot.sh', 'usb.img']
     with sp.Popen(command, stdin=sp.PIPE, stdout=sp.PIPE) as vm:
         log = b''
@@ -31,13 +31,12 @@ def boot(expected, marker, assisted):
                         continue
                     for name in ('first.iso', 'second.iso', 'unknown.iso'):
                         assert (f'Found /isos/{name}'.encode() in log) == (expected == name)
-                    if b'Press Esc within' in log and not escaped:
-                        assert assisted
+                    if escape and b'Press Esc within' in log and not escaped:
                         vm.stdin.write(b'\x1b')
                         vm.stdin.flush()
                         escaped = True
                     if not marker or marker.encode() in log:
-                        assert escaped == assisted
+                        assert escaped == escape
                         return
                     if not sent and b'Return to firmware' in log:
                         vm.stdin.write(b'\r')
@@ -71,13 +70,11 @@ def check(filesystem):
             else:
                 marker = f'Loaded /isos/{name}'
                 cfg.write_text('echo "Loaded $iso_path"\nsleep 10\n')
-            label = 'TEST'
+            menu = cfg.with_name('grub.cfg')
             if name == 'second.iso':
-                label = 'Ubuntu-Server 26.04.1 LTS amd64'
-                Path('tree/casper').mkdir()
-                Path('tree/casper/vmlinuz').touch()
-                Path('tree/casper/initrd').touch()
-            run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-V', label, '-o', name, 'tree')
+                menu.write_text('echo "Original GRUB menu"\nsleep 10\n')
+            run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', name, 'tree')
+            menu.unlink(missing_ok=True)
             files.append(name)
         if filesystem == 'exfat':
             run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', *files)
@@ -88,7 +85,11 @@ def check(filesystem):
             if name:
                 (Path('data/isos') / name).unlink()
         run(scripts / 'image.sh')
-        boot(name, marker, assisted=(name == 'second.iso' and filesystem == 'exfat'))
+        if name == 'second.iso':
+            boot(name, 'Original GRUB menu')
+            boot(name, marker, escape=True)
+        else:
+            boot(name, marker)
         Path('usb.img').unlink()
         Path('esp.img').unlink()
 
