@@ -13,7 +13,7 @@ nix build
 lsblk -o NAME,MODEL,SERIAL,SIZE,TRAN,RM,MOUNTPOINTS
 ```
 
-The default data filesystem is ext4. Use Linux to copy images; Windows and macOS lack native ext4 write support. For cross-platform copying, append `exfat` to the install command. The tested Ubuntu Server images use an additional initramfs on exFAT. Changing filesystems later requires backing up and reinstalling.
+New drives use exFAT by default so files can be copied from Linux, Windows and macOS. For ext4, append `ext4` to the install command. Updates preserve the existing filesystem. The tested Ubuntu Server images use an additional initramfs on exFAT. Changing filesystems later requires backing up and reinstalling.
 
 Replace `/dev/sdX` with the whole USB disk. Check the displayed identity again before typing the requested confirmation. Keep the drive connected until the command finishes.
 

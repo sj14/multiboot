@@ -24,9 +24,9 @@ Target: x86_64 UEFI with Secure Boot disabled.
 | GPT partition | Filesystem | Contents |
 | --- | --- | --- |
 | EFI, 256 MiB | FAT32 | `/EFI/BOOT/BOOTX64.EFI`, GRUB configuration |
-| Data, remaining space | ext4 (default) or exFAT | `/isos/` and personal files |
+| Data, remaining space | exFAT (default) or ext4 | `/isos/` and personal files |
 
-Decision: keep ext4 as the default. Ubuntu Server boots natively on ext4 and with an additional initramfs on exFAT. See [test results](COMPATIBILITY.md).
+Decision: use exFAT by default for new drives. Ubuntu Server boots natively on ext4 and with an additional initramfs on exFAT. See [test results](COMPATIBILITY.md).
 
 ### 1. Verify bootability first
 
@@ -65,5 +65,5 @@ Decision: keep ext4 as the default. Ubuntu Server boots natively on ext4 and wit
 ## Next steps after the Linux prototype
 
 - Validate more NixOS releases and the direct loop mount path. Keep unknown builds on their own boot configuration until tested.
-- Evaluate exFAT as a future default after more hardware tests. Keep the existing layout on update.
+- Verify the default exFAT layout on physical hardware. Keep the existing layout on update.
 - Investigate Windows separately: build iPXE wimboot from pinned source, boot WinPE from an unmodified user-provided ISO and verify access to `sources/install.wim` or `install.esd` after firmware handoff. The Linux initramfs cannot provide that access to Windows.

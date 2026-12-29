@@ -4,13 +4,13 @@ fail() {
     exit 1
 }
 
-usage='Usage: multiboot install /dev/sdX [ext4|exfat] OR multiboot update /dev/sdX'
+usage='Usage: multiboot install /dev/sdX [exfat|ext4] OR multiboot update /dev/sdX'
 case ${1:-} in
     install) [[ $# == 2 || $# == 3 ]] || fail "$usage" ;;
     update) [[ $# == 2 ]] || fail "$usage" ;;
     *) fail "$usage" ;;
 esac
-fs=${3-ext4}
+fs=${3-exfat}
 [[ $fs == ext4 || $fs == exfat ]] || fail "$usage"
 partition_type() {
     case $1 in
