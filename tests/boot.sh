@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boot a raw disk read-only with fresh firmware state on every run.
 set -eu
-exec qemu-system-x86_64 -machine q35,accel=kvm:tcg -m 4096 -smp 2 \
+exec qemu-system-x86_64 -nodefaults -vga std -machine q35,accel=kvm:tcg -m 4096 -smp 2 \
   -drive if=pflash,format=raw,readonly=on,file="$OVMF/OVMF_CODE.fd" \
   -drive if=pflash,format=raw,snapshot=on,file="$OVMF/OVMF_VARS.fd" \
   -device qemu-xhci -device usb-storage,drive=stick,bootindex=1 \

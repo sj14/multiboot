@@ -1,0 +1,5 @@
+/result
+/result-*
+*.iso
+*.img
+__pycache__/

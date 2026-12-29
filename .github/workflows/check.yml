@@ -1,0 +1,44 @@
+name: Build and boot
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  independent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix build .#efi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference
+          path: result/BOOTX64.EFI
+  check:
+    needs: independent
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
+      - name: Test installation and updates in a Linux VM
+        run: nix flake check -L
+      - name: Boot the removable EFI image in QEMU
+        run: nix develop -c python3 tests/check.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: reference
+          path: reference
+      - name: Compare repeated EFI builds
+        run: |
+          nix build .#efi
+          cmp result/BOOTX64.EFI reference/BOOTX64.EFI
+          nix build .#efi --rebuild
+          cd result
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multiboot-efi
+          path: |
+            result/BOOTX64.EFI
+            result/SHA256SUMS

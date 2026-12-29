@@ -11,6 +11,7 @@ disk=$2
 esp=${disk}1
 data=${disk}2
 identity=$(lsblk -dnro MAJ:MIN,DISK-SEQ "$disk")
+[[ $identity =~ ^[0-9]+:[0-9]+[[:space:]][0-9]+$ ]] || fail 'Cannot identify this disk reliably.'
 check_disk() {
     [[ $(lsblk -dnro MAJ:MIN,DISK-SEQ "$disk") == "$identity" ]] || fail 'Drive changed.'
     [[ $(lsblk -dnro TYPE,TRAN,RM,RO "$disk") == 'disk usb 1 0' ]] || fail 'Expected writable removable USB storage.'
@@ -19,7 +20,9 @@ check_disk() {
     devices=$(lsblk -nrpo NAME,TYPE,MOUNTPOINTS "$disk")
     while read -r name type mountpoint; do
         [[ ($type == disk || $type == part) && -z $mountpoint ]] || fail "Mounted or in use: $name"
-        [[ -z $(ls -A "/sys/class/block/${name##*/}/holders") ]] || fail "Active holders: $name"
+        local holders
+        holders=$(ls -A "/sys/class/block/${name##*/}/holders")
+        [[ -z $holders ]] || fail "Active holders: $name"
     done <<< "$devices"
 }
 check_disk
@@ -37,16 +40,19 @@ LAYOUT
     udevadm settle
     check_disk
     mkfs.vfat -F 32 -n MULTIBOOT "$esp"
+    check_disk
     mkfs.exfat -L MBDATA "$data"
     dir=$(mktemp -d)
     trap 'mountpoint -q "$dir" && umount "$dir"; rmdir "$dir"' EXIT
     mount -t exfat -o nodev,nosuid,noexec "$data" "$dir"
     mkdir "$dir/isos"
     umount "$dir"
+    check_disk
     mmd -i "$esp" ::EFI ::EFI/BOOT
 fi
 check_disk
 [[ $(lsblk -dnro PTTYPE "$disk") == gpt ]] || fail 'Expected GPT.'
+sfdisk --verify "$disk"
 [[ $(lsblk -nrpo NAME "$disk") == "$(printf '%s\n' "$disk" "$esp" "$data")" ]] || fail 'Unexpected partitions.'
 [[ $(blockdev --getsize64 "$esp") == 268435456 ]] || fail 'Unexpected EFI partition size.'
 check_partition() {
@@ -59,6 +65,7 @@ boot=::EFI/BOOT/BOOTX64.EFI
 if [[ $1 == update ]]; then
     mdir -i "$esp" "$boot" >/dev/null
 fi
+check_disk
 mcopy -o -i "$esp" "$EFI" ::EFI/BOOT/NEW.EFI
 mtype -i "$esp" ::EFI/BOOT/NEW.EFI | cmp - "$EFI"
 mren -o -i "$esp" ::EFI/BOOT/NEW.EFI "$boot"

@@ -9,8 +9,14 @@ echo "Test files: $work"
 cd "$work"
 size=$(stat -c %s "$iso")
 truncate -s "$((size / 1048576 + 256))M" data.img
-mkfs.exfat data.img
-python3 -Wignore::SyntaxWarning "$scripts/data.py" "$iso"
+if [[ ${DATA_FS:-exfat} == ext4 ]]; then
+    mkdir -p tree/isos
+    cp --reflink=auto "$iso" tree/isos/
+    mkfs.ext4 -q -m 0 -d tree data.img
+else
+    mkfs.exfat data.img
+    python3 -Wignore::SyntaxWarning "$scripts/data.py" "$iso"
+fi
 "$scripts/image.sh"
 # Send Enter at the Multiboot and distribution menus, then capture the display.
 {
