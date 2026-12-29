@@ -6,15 +6,19 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
+      windows = import ./windows { inherit pkgs; };
       grub = import ./grub { inherit pkgs; };
       initrds = import ./initrd { inherit pkgs; };
       efi = pkgs.runCommand "multiboot-efi" { nativeBuildInputs = [ grub ]; } ''
         mkdir -p $out
         export SOURCE_DATE_EPOCH=1700000000
         grub-mkstandalone -O x86_64-efi --locales= --fonts=unicode --themes= \
-          --modules='part_gpt fat exfat iso9660 loopback normal regexp linux serial configfile mbconfig' \
+          --modules='part_gpt fat exfat iso9660 loopback normal regexp linux serial configfile mbconfig udf mbwindows' \
           -o $out/BOOTX64.EFI boot/grub/grub.cfg=${./grub.cfg} \
-          multiboot.cpio=${initrds}/multiboot.cpio
+          windows.cfg=${./grub/windows.cfg} linux.cfg=${./grub/linux.cfg} \
+          multiboot.cpio=${initrds}/multiboot.cpio \
+          wimboot.efi=${pkgs.wimboot}/share/wimboot/wimboot.x86_64.efi \
+          mbsetup.exe=${windows}/mbsetup.exe winpeshl.ini=${windows}/winpeshl.ini
         cd $out
         sha256sum BOOTX64.EFI > SHA256SUMS
       '';

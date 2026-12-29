@@ -20,7 +20,16 @@ fc9822eea307a45ad3ff0ab4649c977658710c681cadbf2ae5efef4347c67394  debian-live-13
 97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8  ubuntu-24.04.5-live-server-amd64.iso
 ```
 
-## How the boot method is selected
+## Windows Setup
+
+Tested `Windows11_Client_x64_de-de_26300_9457.iso` on exFAT with 6 GiB of guest RAM. The local SHA-256 was `193bbde65ec84e298a1c798959489c8375ed501cf973c6d37fa52bb22ee8d43b`. This identifies the test input; it does not authenticate its publisher.
+
+- QEMU reached the German Windows 11 language selection. In WinPE, `dism /english /get-wiminfo /wimfile:D:\sources\install.wim` listed the images through index 10 and completed successfully. Drive letters vary. No target disk was attached and no installation was performed.
+- GRUB reads the ISO's UDF filesystem and detects `sources/boot.wim` and `efi/microsoft/boot/bcd`. It requires an x64 EFI loader, `boot/boot.sdi`, `setup.exe` and either `sources/install.wim` or `sources/install.esd`. ESD and other Windows versions remain untested. Split WIMs, standalone PE images and ext4 data partitions are unsupported.
+- The [GRUB module](grub/mbwindows.c) stages the EFI boot files and `boot.wim` in memory. It exposes a flat, read-only view implementing the file operations used by [wimboot](https://ipxe.org/wimboot) 2.9.0. Recheck this interface when upgrading wimboot. No `install.wim` copy is needed in RAM.
+- wimboot adds the launch configuration, source PARTUUID and ISO path, and [helper](windows/setup.c) to the in-memory WinPE environment. After `wpeinit`, the helper locates the selected GPT partition, mounts the ISO read-only with Windows Virtual Disk APIs, matches the resulting CD device to its drive letter, checks for installation media and launches Setup. The original ISO is unchanged. The USB data partition itself can still be writable in Windows.
+
+## How the Linux boot method is selected
 
 [GRUB](grub.cfg) checks for menu files inside the selected ISO. The checksums above identify the test inputs. Neither checksums nor release identifiers participate in boot selection.
 

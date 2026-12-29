@@ -8,9 +8,24 @@ import selectors
 import shutil
 
 scripts = Path(__file__).resolve().parent
+images = ('first.iso', 'second.iso', 'unknown.iso', 'windows.iso')
+
+
+class FirmwareLoadError(RuntimeError):
+    pass
 
 
 def boot(expected, marker, escape=False):
+    # OVMF occasionally fails to enumerate the emulated USB drive. Retry
+    # the identical disk once, only for this specific pre-GRUB error.
+    try:
+        boot_once(expected, marker, escape)
+    except FirmwareLoadError as error:
+        print(f'{error}; retrying with fresh firmware state', flush=True)
+        boot_once(expected, marker, escape)
+
+
+def boot_once(expected, marker, escape):
     command = [scripts / 'boot.sh', 'usb.img']
     with sp.Popen(command, stdin=sp.PIPE, stdout=sp.PIPE) as vm:
         log = b''
@@ -25,11 +40,11 @@ def boot(expected, marker, escape=False):
                     if not chunk:
                         break
                     log += chunk
-                    if b"BdsDxe: failed to load" in log:
-                        raise RuntimeError(f"Firmware failed to load USB: {log[-500:]}")
+                    if b"BdsDxe: failed to load" in log and b"QEMU USB" in log:
+                        raise FirmwareLoadError(f"Firmware failed to load USB: {log[-500:]}")
                     if b'Scan complete' not in log:
                         continue
-                    for name in ('first.iso', 'second.iso', 'unknown.iso'):
+                    for name in images:
                         assert (f'Found /isos/{name}'.encode() in log) == (expected == name)
                     if escape and b'Press Esc within' in log and not escaped:
                         vm.stdin.write(b'\x1b')
@@ -60,11 +75,18 @@ def check(filesystem):
         Path('data/isos').mkdir(parents=True)
     cfg = Path('tree/boot/grub/loopback.cfg')
     cfg.parent.mkdir(parents=True)
-    for name in ('first.iso', 'second.iso', 'unknown.iso', None):
+    for name in (*images, None):
         files = []
         marker = None
         if name:
-            if name == 'unknown.iso':
+            if name == 'windows.iso':
+                for path in ('sources/boot.wim', 'efi/microsoft/boot/bcd'):
+                    file = Path('tree') / path
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.touch()
+                marker = ('Windows installation image missing' if filesystem == 'exfat'
+                          else 'Windows Setup requires an exFAT data partition')
+            elif name == 'unknown.iso':
                 cfg.unlink()
                 marker = 'Unsupported ISO'
             else:

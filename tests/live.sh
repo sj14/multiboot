@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 # Boot a supplied ISO and keep a screenshot for manual inspection.
 set -euo pipefail
+windows=false
+options=()
+if [[ ${1:-} == --windows ]]; then
+    windows=true
+    shift
+    export DATA_FS=exfat MEMORY=6144
+    options=(-cpu max)
+fi
 iso=$(realpath "$1")
 [[ -f $iso && $iso == *.iso ]]
 scripts=$(dirname "$(realpath "$0")")
@@ -33,9 +41,11 @@ fi
 {
     sleep 12
     echo 'sendkey ret'
-    sleep 12
-    echo 'sendkey ret'
+    if ! $windows; then
+        sleep 12
+        echo 'sendkey ret'
+    fi
     sleep "${BOOT_SECONDS:-120}"
     echo 'screendump screen.ppm'
     echo quit
-} | SERIAL=file:guest.log "$scripts/boot.sh" usb.img -monitor stdio > monitor.log
+} | SERIAL=file:guest.log "$scripts/boot.sh" usb.img "${options[@]}" -monitor stdio > monitor.log

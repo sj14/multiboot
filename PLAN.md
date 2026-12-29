@@ -1,6 +1,6 @@
 # Multiboot project plan
 
-An independent open-source project for booting multiple Linux ISOs from one USB drive. Friends should be able to use a prepared drive without Linux or Nix.
+An independent open-source project for booting multiple Linux ISOs and Windows installation media from one USB drive. Friends should be able to use a prepared drive without Linux or Nix.
 
 ## Usage
 
@@ -60,10 +60,10 @@ Decision: use exFAT by default for new drives. Both layouts use the same boot se
 
 - Standalone Linux installer without Nix.
 - Ready-made image for graphical writers once partition and filesystem expansion to full drive capacity is solved.
-- Evaluate Secure Boot, legacy BIOS and Windows installation media separately for effort and maintainability.
+- Evaluate Secure Boot and legacy BIOS separately for effort and maintainability.
 
-## Next steps after the Linux prototype
+## Next steps after the boot prototypes
 
 - Validate more NixOS releases and the direct loop mount path. Test images with different early userspace tools and device discovery timing.
 - Verify the default exFAT layout on physical hardware. Keep the existing layout on update.
-- Investigate Windows separately: build iPXE wimboot from pinned source, boot WinPE from an unmodified user-provided ISO and verify access to `sources/install.wim` or `install.esd` after firmware handoff. The Linux initramfs cannot provide that access to Windows.
+- Windows 11 Setup now starts from the original ISO on exFAT. Verify ESD media and a complete installation on a disposable virtual disk before claiming installation support.
