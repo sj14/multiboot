@@ -35,7 +35,9 @@ jobs:
         run: nix develop -c python3 -Wignore::SyntaxWarning tests/extents.py
       - name: Boot the same USB images with SeaBIOS and OVMF
         timeout-minutes: 20
-        run: nix develop -c python3 tests/check.py
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          nix develop -c env ACCEL=kvm python3 tests/check.py
       - uses: actions/download-artifact@v4
         with:
           name: reference

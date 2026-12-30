@@ -30,12 +30,6 @@ def boot(expected, marker, escape=False):
 def boot_once(expected, marker, escape):
     command = [scripts / 'boot.sh', 'usb.img']
     env = dict(os.environ, MEMORY='1024')
-    if env['FIRMWARE'] == 'uefi':
-        # Protect OVMF's USB timeout from host scheduling. SeaBIOS needs
-        # a real-time clock for the interruptible GRUB countdown.
-        # Pace the guest clock so USB timeouts cannot race ahead of host I/O.
-        command.extend(['-icount', 'shift=3,sleep=on'])
-        env['ACCEL'] = 'tcg'
     with sp.Popen(command, env=env, stdin=sp.PIPE, stdout=sp.PIPE) as vm:
         log = b''
         sent = False
