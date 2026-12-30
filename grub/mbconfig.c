@@ -8,6 +8,8 @@ GRUB_MOD_LICENSE ("GPLv3+");
 
 static grub_command_t command, linux_cmd, initrd_cmd;
 static char *partition, *image;
+static int extra_count;
+static char **extra_files;
 
 static grub_err_t
 load_linux (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
@@ -40,13 +42,14 @@ load_linux (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 static grub_err_t
 load_initrd (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 {
-  char **args = grub_calloc ((grub_size_t) argc + 2, sizeof (*args));
+  char **args = grub_calloc ((grub_size_t) argc + extra_count + 2, sizeof (*args));
   grub_err_t result;
   if (!args)
     return grub_errno;
   grub_memcpy (args, argv, argc * sizeof (*args));
   args[argc] = "(memdisk)/multiboot.cpio";
-  result = initrd_cmd->func (initrd_cmd, argc + 1, args);
+  grub_memcpy (args + argc + 1, extra_files, extra_count * sizeof (*args));
+  result = initrd_cmd->func (initrd_cmd, argc + 1 + extra_count, args);
   grub_free (args);
   return result;
 }
@@ -56,8 +59,10 @@ run_menu (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 {
   grub_command_t kernel_hook = 0, initrd_hook = 0;
   grub_err_t result;
-  if (argc != 3 || partition)
-    return grub_error (GRUB_ERR_BAD_ARGUMENT, "Expected CONFIG PARTUUID ISO");
+  if (argc < 3 || partition)
+    return grub_error (GRUB_ERR_BAD_ARGUMENT, "Expected CONFIG PARTUUID ISO [FILE ...]");
+  extra_count = argc - 3;
+  extra_files = argv + 3;
   linux_cmd = grub_command_find ("linux");
   initrd_cmd = grub_command_find ("initrd");
   if (!linux_cmd || !initrd_cmd)
@@ -86,7 +91,7 @@ run_menu (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 
 GRUB_MOD_INIT (mbconfig)
 {
-  command = grub_register_command ("mbconfig", run_menu, "CONFIG PARTUUID ISO",
+  command = grub_register_command ("mbconfig", run_menu, "CONFIG PARTUUID ISO [FILE ...]",
                                    "Run a Linux menu with the multiboot initramfs.");
 }
 

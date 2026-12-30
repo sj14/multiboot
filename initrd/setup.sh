@@ -24,6 +24,23 @@ fs=$(blkid -p -s TYPE -o value "$device")
 echo "Multiboot: $device $fs $iso" >/dev/console
 case $fs in ext4|exfat) ;; *) exit 1 ;; esac
 blockdev --setro "$device"
+if [ -f /multiboot/md.udeb ]; then
+    # Keep the installer's package database and system libraries untouched.
+    cd /multiboot
+    for package in md loop dm lib; do
+        ar p "$package.udeb" data.tar.xz | unxz | tar -xf -
+    done
+    drivers=lib/modules/$(uname -r)/kernel/drivers
+    unxz "$drivers/md/dm-mod.ko.xz"
+    insmod "$drivers/md/dm-mod.ko"
+    if [ "$fs" = ext4 ]; then
+        unxz "$drivers/block/loop.ko.xz"
+        insmod "$drivers/block/loop.ko"
+    fi
+    export LD_LIBRARY_PATH=/multiboot/usr/lib/x86_64-linux-gnu
+    PATH=/multiboot:/multiboot/usr/sbin:$PATH
+    cd /
+fi
 if ! modprobe dm_mod 2>/dev/null && [ ! -e /dev/mapper/control ]; then
     modprobe loop
     mkdir -p /run/multiboot
@@ -35,7 +52,7 @@ else
     set -- "$device" "$iso"
     if [ "$fs" = ext4 ]; then
         # A sparse tmpfs file supplies zero sectors without requiring dm-zero.
-        modprobe loop
+        [ -d /sys/module/loop ] || modprobe loop
         sectors=$(blockdev --getsz "$device")
         dd if=/dev/zero of=/run/multiboot.zeros bs=512 count=1 seek="$((sectors - 1))"
         zeros=$(losetup --read-only --find --show /run/multiboot.zeros)
@@ -44,4 +61,10 @@ else
     fi
     /multiboot/"$fs" "$@" > /run/multiboot.table
     dmsetup create multiboot --readonly < /run/multiboot.table
+fi
+if [ -f /multiboot/md.udeb ]; then
+    mkdir -p /cdrom
+    # cdrom-detect accepts an existing mount but does not scan mapper devices.
+    mount -t iso9660 -o ro /dev/mapper/multiboot /cdrom
+    echo "Multiboot: mounted Debian installation media" >/dev/console
 fi

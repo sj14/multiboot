@@ -2,7 +2,11 @@
 # Boot a supplied ISO and keep a screenshot for manual inspection.
 set -euo pipefail
 windows=false
+debian=false
 options=()
+if [[ ${1:-} == --debian-netinst ]]; then
+    debian=true
+fi
 if [[ ${1:-} == --windows ]]; then
     [[ ${FIRMWARE:-uefi} == uefi ]] || { echo 'Windows Setup requires UEFI.' >&2; exit 1; }
     windows=true
@@ -10,12 +14,16 @@ if [[ ${1:-} == --windows ]]; then
     export DATA_FS=exfat MEMORY=6144
     options=(-cpu max)
 fi
-iso=$(realpath "$1")
+if $debian; then
+    iso=$(realpath "$2")
+else
+    iso=$(realpath "$1")
+fi
 [[ -f $iso && $iso == *.iso ]]
 scripts=$(dirname "$(realpath "$0")")
 if [[ -z ${DATA_FS:-} ]]; then
     for fs in ext4 exfat; do
-        DATA_FS=$fs "$scripts/live.sh" "$iso"
+        DATA_FS=$fs "$scripts/live.sh" "$@"
     done
     exit 0
 fi
@@ -45,6 +53,14 @@ fi
     if ! $windows; then
         sleep 12
         echo 'sendkey ret'
+        if $debian; then
+            # Accept the default language, country and keyboard layout.
+            sleep 25
+            for step in language country keyboard; do
+                echo 'sendkey ret'
+                sleep 5
+            done
+        fi
     fi
     sleep "${BOOT_SECONDS:-120}"
     echo 'screendump screen.ppm'

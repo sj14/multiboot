@@ -11,6 +11,7 @@ The table records UEFI tests. Debian Live was retested on both filesystems with 
 | Ubuntu 26.04.1 LTS Live Server amd64 | Installer language selection | Installer language selection | Assisted, `/boot/grub/grub.cfg` |
 | Ubuntu 24.04.5 LTS Live Server amd64 | Installer language selection | Installer language selection | Assisted, `/boot/grub/grub.cfg` |
 | Debian Live 13.8.0 Standard amd64 | Live shell | Live shell | Assisted, `/boot/grub/grub.cfg` |
+| Debian 13.8.0 Netinst amd64 | Network hardware detection | Network hardware detection | Assisted, graphical installer |
 | Arch Linux 2026.12.01 x86_64 | Live root shell | Live root shell | Native, `/boot/grub/loopback.cfg` |
 | NixOS Minimal 27.05pre1153835.c4761e97a7a1 | Live shell | Live shell | Assisted, `/EFI/BOOT/grub.cfg` |
 
@@ -29,6 +30,7 @@ cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927  ubuntu-26.04.1
 f8afaefe7db7f33017f6b510526f565867b4482977c68e8b2d3b6471f274f468  archlinux-2026.12.01-x86_64.iso
 becf3421eb08a4f1aa53787cb0a300534796947922a1cb088772341119e6b293  nixos-minimal-27.05pre1153835.c4761e97a7a1-x86_64-linux.iso
 fc9822eea307a45ad3ff0ab4649c977658710c681cadbf2ae5efef4347c67394  debian-live-13.8.0-amd64-standard.iso
+3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e  debian-13.8.0-amd64-netinst.iso
 97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8  ubuntu-24.04.5-live-server-amd64.iso
 ```
 
@@ -54,6 +56,8 @@ Tested `Windows11_Client_x64_de-de_26300_9457.iso` on exFAT with 6 GiB of guest 
 The ISO's menu chooses the kernel, initrd files and boot parameters. GRUB resolves built-in commands before script functions, so the [mbconfig module](grub/mbconfig.c) temporarily registers higher-priority `linux` and `initrd` commands while the menu runs. It delegates to the original commands, adding `rdinit=/multiboot/init`, the data partition UUID, the ISO path, `live-media=/dev/mapper/multiboot` and one CPIO archive after the original initrds. It removes the temporary commands on return.
 
 The [bootstrap process](initrd/init.c) starts a worker and immediately executes the original `/init` as PID 1. This lets the distribution load its own drivers and start device discovery. The [worker](initrd/setup.sh) waits for the selected partition by PARTUUID, makes it read-only and exposes the ISO as a block device. The [ext4](initrd/ext4.c) and [exFAT](initrd/exfat.c) helpers translate file extents into read-only Device Mapper ranges. Holes on ext4 use a sparse zero-filled loop device. If Device Mapper is unavailable, the worker can try mounting the data filesystem and creating a loop device; this fallback has not been validated in a live boot.
+
+Debian Netinst needs access to `/cdrom` before it can load more installer components. GRUB adds the ISO's own `md-modules`, `loop-modules`, `dmsetup` and `libdevmapper` installer packages to the initramfs. The worker loads modules for the running kernel and mounts the mapped ISO read-only at `/cdrom`. This depends on the Debian amd64 package paths and XZ compression used by the tested image.
 
 ## Limits
 
