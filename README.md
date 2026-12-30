@@ -18,6 +18,12 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 | Secure Boot | Unsupported | Supported on 32-bit and 64-bit x86 UEFI |
 | Partition layout | GPT with exFAT or ext4 data partition | MBR or GPT with exFAT by default and other filesystem options |
 
+### Why choose Multiboot?
+
+- **Boot files you can inspect and rebuild.** Multiboot keeps no precompiled boot loaders in this repository. You can build GRUB, wimboot and the Multiboot helpers from source using [pinned dependencies](flake.lock).
+- **Byte-for-byte checks.** Two [CI jobs](.github/workflows/check.yml) build the UEFI and BIOS boot files and compare them byte for byte. This check covers the boot files, not the entire installer archive.
+- **Updates that preserve your files.** The updater checks the drive layout before writing. [Automated tests](tests/installer.nix) verify that the entire data partition stays byte-for-byte identical after an update on both exFAT and ext4.
+
 ## Prepare a drive without Nix
 
 Use an x86-64 Linux host with `/bin/sh`, running udev and kernel support for exFAT or ext4. The archive includes Bash, the disk utilities, their libraries and both boot loaders. No package installation or network connection is needed after downloading.
