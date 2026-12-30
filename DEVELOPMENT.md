@@ -23,7 +23,17 @@ No firmware variables are changed. `nix run . --` also exposes the installer whe
 
 ### Experimental Go installer
 
-On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds the Linux executable. `go-installer` remains an alias. Cross-compile the Windows preview with `nix build .#installer-windows-amd64 -o result-windows`. The output is `result-windows/bin/multiboot.exe`. This preview checks the build only: all Windows disk operations, including `list`, return an error until the native backend is available.
+On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds the Linux executable. `go-installer` remains an alias.
+
+The following previews check cross-compilation only. All Windows and macOS disk operations, including `list`, return an error until their native backends are available. The macOS executables are for Apple Silicon and Intel hosts respectively. The embedded boot loaders still target x86-64 PCs.
+
+```sh
+nix build .#installer-windows-amd64 -o result-windows
+nix build .#installer-darwin-arm64 -o result-darwin-arm64
+nix build .#installer-darwin-amd64 -o result-darwin-amd64
+```
+
+Each output contains `bin/multiboot` (`bin/multiboot.exe` on Windows).
 
 Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package and portable archive still use Bash.
 

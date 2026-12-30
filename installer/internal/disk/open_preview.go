@@ -1,8 +1,10 @@
+//go:build windows || darwin
+
 package disk
 
 import "errors"
 
-var errUnsupported = errors.New("Windows disk access is not implemented in this preview build")
+var errUnsupported = errors.New("disk access is not implemented in this preview build")
 
 func List() error { return errUnsupported }
 

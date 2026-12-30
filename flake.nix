@@ -34,6 +34,22 @@
         exfatprogs
         mtools
       ];
+      crossInstaller = os: arch:
+        let
+          exe = "multiboot" + pkgs.lib.optionalString (os == "windows") ".exe";
+        in
+        self.packages.${system}.installer-linux-amd64.overrideAttrs {
+          buildPhase = ''
+            runHook preBuild
+            GOOS=${os} GOARCH=${arch} go build -trimpath -tags bootassets -o ${exe} ./cmd/multiboot
+            runHook postBuild
+          '';
+          doCheck = false;
+          installPhase = ''
+            install -Dm755 ${exe} "$out/bin/${exe}"
+          '';
+          dontStrip = true;
+        };
     in
     {
       checks.${system} = {
@@ -54,18 +70,9 @@
       };
       packages.${system} = {
         go-installer = self.packages.${system}.installer-linux-amd64;
-        installer-windows-amd64 = self.packages.${system}.installer-linux-amd64.overrideAttrs {
-          buildPhase = ''
-            runHook preBuild
-            GOOS=windows GOARCH=amd64 go build -trimpath -tags bootassets -o multiboot.exe ./cmd/multiboot
-            runHook postBuild
-          '';
-          doCheck = false;
-          installPhase = ''
-            install -Dm755 multiboot.exe "$out/bin/multiboot.exe"
-          '';
-          dontStrip = true;
-        };
+        installer-windows-amd64 = crossInstaller "windows" "amd64";
+        installer-darwin-amd64 = crossInstaller "darwin" "amd64";
+        installer-darwin-arm64 = crossInstaller "darwin" "arm64";
         installer-linux-amd64 = pkgs.buildGoModule {
           pname = "multiboot";
           version = "dev";
