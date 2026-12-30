@@ -23,7 +23,9 @@ No firmware variables are changed. `nix run . --` also exposes the installer whe
 
 ### Experimental Go installer
 
-On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds the Linux executable. `go-installer` remains an alias.
+On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a single executable for the CLI and GUI. `go-installer` and `installer-gui` are aliases. Start `./result-go/bin/multiboot` without arguments to open the GUI in a desktop session. With no `DISPLAY` or when running as root, it prints usage instead. Use `gui`, `--help` or `--version` explicitly to select the interface, show help or print the build revision.
+
+Append `-cli` to any platform package name for a smaller executable without Tk. For example, `nix build .#installer-linux-amd64-cli -o result-cli` builds a statically linked Linux CLI. The combined Linux binary uses the Nix dynamic loader and glibc even for CLI commands. Only the GUI needs an X server and the Tk runtime libraries. Keep the Nix store dependencies available.
 
 The following previews check cross-compilation only. All Windows and macOS disk operations, including `list`, return an error until their native backends are available. The macOS executables are for Apple Silicon and Intel hosts respectively. The embedded boot loaders still target x86-64 PCs.
 
@@ -33,11 +35,11 @@ nix build .#installer-darwin-arm64 -o result-darwin-arm64
 nix build .#installer-darwin-amd64 -o result-darwin-amd64
 ```
 
-Each output contains `bin/multiboot` (`bin/multiboot.exe` on Windows).
+Each output contains `bin/multiboot` (`bin/multiboot.exe` on Windows). Windows builds use the console subsystem so command output can be redirected. A console window may appear when launching the GUI.
 
 Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package and portable archive still use Bash.
 
-The Go binary embeds the BIOS and EFI boot files and a compressed 256 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` and `/isos`. No external programs or filesystem mounts are needed at runtime. A plain Go build without the Nix assets only supports `list`.
+The Go binary embeds the BIOS and EFI boot files and a compressed 256 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` and `/isos`. The CLI needs no external disk utilities or filesystem mounts. From `installer/`, `go build ./cmd/multiboot` builds the CLI and `go build -tags gui ./cmd/multiboot` includes Tk. These local builds lack boot assets and refuse installation and updates.
 
 The installer holds one exclusive descriptor for the whole disk. It writes the three partitions at fixed offsets and checks both GPT copies before updating. Updates require the standard Multiboot layout, the two volume labels and existing boot files. They leave the data partition untouched. As with the Bash installer, keep the drive connected until the operation finishes.
 
@@ -47,17 +49,15 @@ Run `nix build --no-link .#checks.x86_64-linux.go-installer` with KVM to exercis
 
 ### Graphical installer
 
-The Linux GUI uses [tk9.0](https://gitlab.com/cznic/tk9.0) in a separate Go module under `installer/gui`. Use a regular desktop session with X11 or XWayland, `pkexec` on `PATH` and a polkit authentication agent. Start the GUI as your desktop user. The Nix package supplies the matching privileged helper.
+The Linux GUI uses [tk9.0](https://gitlab.com/cznic/tk9.0). Use a regular desktop session with X11 or XWayland, `pkexec` on `PATH` and a polkit authentication agent. Start the GUI as your desktop user.
 
 ```sh
-nix run .#installer-gui
+nix run .#installer-linux-amd64 -- gui
 ```
 
-Back up the drive, disable automount and unmount its partitions before proceeding. Click **Refresh**, select the USB drive and check its path, capacity, model and serial number. **Install** erases the entire drive and requires typing `ERASE /dev/sdX` with the displayed path. **Update** checks the existing layout and preserves the data partition. Authorize the helper when prompted and keep the drive connected until the operation finishes. If you unplug and reconnect the drive, refresh and select it again.
+Back up the drive, disable automount and unmount its partitions before proceeding. Click **Refresh**, select the USB drive and check its path, capacity, model and serial number. **Install** erases the entire drive and requires typing `ERASE /dev/sdX` with the displayed path. **Update** checks the existing layout and preserves the data partition. Authorize the operation when prompted and keep the drive connected until it finishes. If you unplug and reconnect the drive, refresh and select it again.
 
-The GUI passes the selected drive's kernel disk sequence number to the helper. The helper checks it before writing and applies the same disk checks as the CLI. The GUI itself runs without administrator privileges. The progress bar shows activity, not a completion percentage.
-
-For builds of the interface only, use `.#installer-gui-windows-amd64`, `.#installer-gui-darwin-arm64` or `.#installer-gui-darwin-amd64`. These previews have no disk access. The GUI uses `bin/multiboot-gui` (`bin/multiboot-gui.exe` on Windows).
+The GUI checks ownership and permissions on its executable and parent directories before asking polkit to launch the same executable with elevated privileges. Use the Nix store installation. The privileged process checks the selected drive's kernel disk sequence number and applies the CLI's disk checks without opening a GUI. The progress bar shows activity, not a completion percentage.
 
 ### Update from a checkout
 

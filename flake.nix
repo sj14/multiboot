@@ -34,14 +34,40 @@
         exfatprogs
         mtools
       ];
-      crossBuild = base: name: args: os: arch:
+      version = self.shortRev or self.dirtyShortRev or "dev";
+      tkLibs = pkgs.lib.makeLibraryPath (with pkgs; [
+        zlib libx11 libxft libxrender fontconfig freetype libxext libxrandr libxscrnsaver
+      ]);
+      installer = gui: pkgs.buildGoModule {
+        pname = "multiboot";
+        inherit version;
+        src = ./installer;
+        vendorHash = "sha256-NYWv84CTHMM+XZp9//4i2UYLAMhb+uq4n9+PBFZUy3A=";
+        env.CGO_ENABLED = "0";
+        tags = [ "bootassets" ] ++ pkgs.lib.optional gui "gui";
+        ldflags = [ "-s" "-w" "-X main.version=${version}" ]
+          ++ pkgs.lib.optional gui "-X main.tkLibs=${tkLibs}";
+        preBuild = ''
+          boot=internal/installer/boot
+          mkdir -p "$boot"
+          cp ${bios}/{core.img,mbr.bin,BIOS.TAR} ${efi}/BOOTX64.EFI "$boot/"
+          truncate -s 256M esp.img
+          ${pkgs.dosfstools}/bin/mkfs.vfat --invariant -F 32 -n MULTIBOOT esp.img
+          export SOURCE_DATE_EPOCH=1700000000
+          ${pkgs.mtools}/bin/mmd -i esp.img ::EFI ::EFI/BOOT
+          gzip -n -c esp.img > "$boot/esp.gz"
+        '';
+      };
+      crossInstaller = os: arch: gui:
         let
-          exe = name + pkgs.lib.optionalString (os == "windows") ".exe";
+          exe = "multiboot" + pkgs.lib.optionalString (os == "windows") ".exe";
+          tags = "bootassets" + pkgs.lib.optionalString gui ",gui";
         in
-        base.overrideAttrs {
+        (installer gui).overrideAttrs {
           buildPhase = ''
             runHook preBuild
-            GOOS=${os} GOARCH=${arch} go build -trimpath -o ${exe} ${args}
+            GOOS=${os} GOARCH=${arch} go build -trimpath -tags ${tags} \
+              -ldflags "-s -w -X main.version=${version}" -o ${exe} ./cmd/multiboot
             runHook postBuild
           '';
           doCheck = false;
@@ -50,12 +76,6 @@
           '';
           dontStrip = true;
         };
-      crossInstaller = crossBuild self.packages.${system}.installer-linux-amd64 "multiboot" "-tags bootassets ./cmd/multiboot";
-      crossGui = os: arch:
-        let
-          args = pkgs.lib.optionalString (os == "windows") "-ldflags=-H=windowsgui " + ".";
-        in
-        crossBuild self.packages.${system}.installer-gui "multiboot-gui" args os arch;
     in
     {
       checks.${system} = {
@@ -76,50 +96,15 @@
       };
       packages.${system} = {
         go-installer = self.packages.${system}.installer-linux-amd64;
-        installer-windows-amd64 = crossInstaller "windows" "amd64";
-        installer-darwin-amd64 = crossInstaller "darwin" "amd64";
-        installer-darwin-arm64 = crossInstaller "darwin" "arm64";
-        installer-gui-windows-amd64 = crossGui "windows" "amd64";
-        installer-gui-darwin-amd64 = crossGui "darwin" "amd64";
-        installer-gui-darwin-arm64 = crossGui "darwin" "arm64";
-        installer-gui = pkgs.buildGoModule {
-          pname = "multiboot-gui";
-          version = "dev";
-          src = ./installer;
-          modRoot = "gui";
-          vendorHash = "sha256-bNAI1q4Vw5v9U1ujAztu01+AEmt8I+DWTZ6f8uTRUEI=";
-          nativeBuildInputs = [ pkgs.makeWrapper ];
-          env.CGO_ENABLED = "0";
-          ldflags = [ "-X main.helper=${self.packages.${system}.installer-linux-amd64}/bin/multiboot-helper" ];
-          postInstall = ''
-            mv "$out/bin/gui" "$out/bin/multiboot-gui"
-            wrapProgram "$out/bin/multiboot-gui" \
-              --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath (with pkgs; [
-                zlib libx11 libxft libxrender fontconfig freetype libxext libxrandr libxscrnsaver
-              ])}
-          '';
-        };
-        installer-linux-amd64 = pkgs.buildGoModule {
-          pname = "multiboot";
-          version = "dev";
-          src = pkgs.lib.fileset.toSource {
-            root = ./installer;
-            fileset = pkgs.lib.fileset.difference ./installer ./installer/gui;
-          };
-          vendorHash = "sha256-To0qIZ8xEEYExmYojltJDJauYc5Nrhvz2oagR3jVcGk=";
-          env.CGO_ENABLED = "0";
-          tags = [ "bootassets" ];
-          preBuild = ''
-            boot=internal/installer/boot
-            mkdir -p "$boot"
-            cp ${bios}/{core.img,mbr.bin,BIOS.TAR} ${efi}/BOOTX64.EFI "$boot/"
-            truncate -s 256M esp.img
-            ${pkgs.dosfstools}/bin/mkfs.vfat --invariant -F 32 -n MULTIBOOT esp.img
-            export SOURCE_DATE_EPOCH=1700000000
-            ${pkgs.mtools}/bin/mmd -i esp.img ::EFI ::EFI/BOOT
-            gzip -n -c esp.img > "$boot/esp.gz"
-          '';
-        };
+        installer-gui = self.packages.${system}.installer-linux-amd64;
+        installer-linux-amd64 = installer true;
+        installer-linux-amd64-cli = installer false;
+        installer-windows-amd64 = crossInstaller "windows" "amd64" true;
+        installer-windows-amd64-cli = crossInstaller "windows" "amd64" false;
+        installer-darwin-amd64 = crossInstaller "darwin" "amd64" true;
+        installer-darwin-amd64-cli = crossInstaller "darwin" "amd64" false;
+        installer-darwin-arm64 = crossInstaller "darwin" "arm64" true;
+        installer-darwin-arm64-cli = crossInstaller "darwin" "arm64" false;
         inherit efi bios initrds;
         portable = portable.package;
         sources = pkgs.runCommand "multiboot-sources" { } ''

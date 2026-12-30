@@ -1,6 +1,9 @@
+//go:build gui
+
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -9,6 +12,8 @@ import (
 	tk "modernc.org/tk9.0"
 	_ "modernc.org/tk9.0/themes/azure"
 )
+
+const withGUI = true
 
 type window struct {
 	drives                   []disk.Drive
@@ -19,10 +24,19 @@ type window struct {
 	busy                     bool
 }
 
-func main() {
+func runGUI() error {
 	if os.Geteuid() == 0 {
-		fmt.Fprintln(os.Stderr, "Start Multiboot as a regular user. It requests authorization when needed.")
-		os.Exit(1)
+		return errors.New("start Multiboot as a regular user; it requests authorization when needed")
+	}
+	if !graphicalSession() {
+		return errors.New("the GUI requires an X11 or XWayland display")
+	}
+	if err := prepareGUI(); err != nil {
+		return err
+	}
+	tk.Initialize()
+	if tk.Error != nil {
+		return fmt.Errorf("starting Tk: %w", tk.Error)
 	}
 	tk.App.WmTitle("Multiboot")
 	tk.ActivateTheme("azure light")
@@ -34,6 +48,7 @@ func main() {
 		}
 	})
 	tk.App.Center().Wait()
+	return nil
 }
 
 func newWindow() *window {
