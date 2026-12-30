@@ -53,7 +53,20 @@
         };
       };
       packages.${system} = {
-        go-installer = pkgs.buildGoModule {
+        go-installer = self.packages.${system}.installer-linux-amd64;
+        installer-windows-amd64 = self.packages.${system}.installer-linux-amd64.overrideAttrs {
+          buildPhase = ''
+            runHook preBuild
+            GOOS=windows GOARCH=amd64 go build -trimpath -tags bootassets -o multiboot.exe ./cmd/multiboot
+            runHook postBuild
+          '';
+          doCheck = false;
+          installPhase = ''
+            install -Dm755 multiboot.exe "$out/bin/multiboot.exe"
+          '';
+          dontStrip = true;
+        };
+        installer-linux-amd64 = pkgs.buildGoModule {
           pname = "multiboot";
           version = "dev";
           src = ./installer;

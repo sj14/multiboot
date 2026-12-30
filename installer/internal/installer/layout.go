@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
-	"os"
 
 	"github.com/go-volumes/gpt"
+	"github.com/sj14/multiboot/installer/internal/disk"
 )
 
 const (
-	sector     = 512
+	sector     = disk.SectorSize
 	biosStart  = 2048
 	biosSize   = 4096
 	efiStart   = biosStart + biosSize
@@ -26,7 +26,7 @@ const (
 var le = binary.LittleEndian
 
 type partition struct {
-	file        *os.File
+	file        disk.Storage
 	start, size int64 // bytes
 }
 
@@ -50,13 +50,14 @@ type layout struct {
 	disk, bios, esp, data partition
 }
 
-func newLayout(f *os.File, size int64) (layout, error) {
+func newLayout(f disk.Storage, size int64) (layout, error) {
 	if size < 1<<30 || size%sector != 0 {
 		return layout{}, errors.New("invalid disk size")
 	}
 	// Leave room for the backup GPT and align the exFAT end to a MiB.
 	const mib = 1 << 20
 	dataEnd := (size - 33*sector) / mib * mib
+	f = disk.Aligned(f)
 	return layout{
 		disk: partition{f, 0, size},
 		bios: partition{f, biosStart * sector, biosSize * sector},

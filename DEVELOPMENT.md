@@ -21,9 +21,11 @@ sudo ./result/bin/multiboot install /dev/sdX
 
 No firmware variables are changed. `nix run . --` also exposes the installer when already running as root.
 
-### Experimental Go installer (Linux)
+### Experimental Go installer
 
-Build with `nix build .#go-installer -o result-go`. Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package and portable archive still use Bash.
+On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds the Linux executable. `go-installer` remains an alias. Cross-compile the Windows preview with `nix build .#installer-windows-amd64 -o result-windows`. The output is `result-windows/bin/multiboot.exe`. This preview checks the build only: all Windows disk operations, including `list`, return an error until the native backend is available.
+
+Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package and portable archive still use Bash.
 
 The Go binary embeds the BIOS and EFI boot files and a compressed 256 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` and `/isos`. No external programs or filesystem mounts are needed at runtime. A plain Go build without the Nix assets only supports `list`.
 
