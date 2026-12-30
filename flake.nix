@@ -38,7 +38,7 @@
     {
       checks.${system} = {
         installer = import ./tests/installer.nix {
-          inherit pkgs;
+          inherit pkgs initrds;
           installer = self.packages.${system}.default;
         };
         portable = import ./tests/installer.nix {

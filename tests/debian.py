@@ -34,7 +34,7 @@ def boot(install, log):
                     recent = recent[-4096:] + chunk
                     if install and not entered and usb_failure.search(recent):
                         raise FirmwareLoadError('OVMF could not load USB drive')
-                    if b'Multiboot: Debian installation media mounted at /cdrom' in recent:
+                    if b'Multiboot test: installer mounted ISO' in recent:
                         mounted = True
                     errors = (b'!! ERROR:', b'Multiboot: Failed to', b"Prompt: '?'", b'[Press enter to continue]')
                     if any(error in recent for error in errors):

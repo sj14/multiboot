@@ -19,7 +19,7 @@ The separate [offline installation test](tests/debian.py) installed Debian 13.8.
 
 ## Legacy BIOS (SeaBIOS)
 
-Debian Live 13.8.0 Standard amd64 reached the live shell on exFAT with the same assisted boot method as UEFI. Debian's GRUB configuration requests the EFI-only `efi_gop` and `efi_uga` modules even in BIOS mode. Their missing-module messages did not prevent booting.
+Debian Live 13.8.0 Standard amd64 reached the live shell and Debian 13.8.0 Netinst amd64 reached network hardware detection in the graphical installer. Both used assisted boot on exFAT. Debian's GRUB configuration requests the EFI-only `efi_gop` and `efi_uga` modules even in BIOS mode. Their missing-module messages did not prevent booting.
 
 Arch Linux 2026.12.01 x86_64 reached its live root shell on exFAT using native loopback boot.
 
@@ -63,9 +63,9 @@ The [bootstrap process](initrd/init.c) runs the original `/init` as PID 1. On De
 
 When the ISO loads its initrd, [GRUB](grub/mbmap.c) walks the exFAT allocation metadata and combines adjacent runs. It adds the resulting sector map as `/multiboot/map` in the initramfs. An exFAT volume marked dirty, a file with uninitialized data, or a map exceeding the 4 MiB buffer prevents assisted boot. The map is valid only while the file stays in place. Eject the drive cleanly after copying and leave it connected throughout boot.
 
-Setup waits up to 30 seconds for the selected partition by PARTUUID and makes it read-only. It checks the sector ranges against the partition size, constructs a read-only Device Mapper table and waits up to five seconds for `/dev/mapper/multiboot` to appear. It verifies the mapped size before continuing.
+Setup waits up to 30 seconds for the selected partition by PARTUUID. The static [mapping helper](initrd/mapper.c) checks the sector ranges against the partition size, makes the partition read-only and activates a read-only linear mapping through the Linux Device Mapper ioctls. It verifies the device identity, size and read-only state at `/dev/mapper/multiboot`. On failure after creation it requests removal of the new mapping.
 
-Debian Netinst needs access to `/cdrom` before it can load more installer components. GRUB adds the ISO's own `md-modules`, `dmsetup` and `libdevmapper` installer packages to the initramfs. The [Debian script](initrd/debian.sh) loads the matching module, mounts the ISO read-only at `/cdrom` and requests `apt-cdrom-setup` so the offline package source remains available. This depends on the Debian amd64 package paths and XZ compression used by the tested image.
+For Debian Netinst, GRUB adds the ISO's own `md-modules` installer package to the initramfs. The [Debian script](initrd/debian.sh) loads the matching `dm-mod` module and registers a temporary udev rule identifying the mapping as optical media. Debian's `cdrom-detect` then mounts the ISO at `/cdrom` and configures the offline package source. This depends on the Debian amd64 package path, XZ compression and udev support in the tested installer.
 
 ## Diagnosing assisted boot
 
@@ -74,7 +74,7 @@ The worker prints progress and the failed step to the console. In an early shell
 ## Limits
 
 - Assisted mode targets GRUB menus using `linux` and `initrd`. Other loaders, an existing `rdinit=`, unusual paths or missing initrd tools can prevent a boot. Native mode depends on the ISO's own support.
-- Assisted boot requires `/bin/sh`, device discovery via `/dev/disk/by-partuuid`, early userspace tools including `blkid`, `blockdev` and `dmsetup`, and kernel Device Mapper support. If Device Mapper is unavailable, try native boot with Esc.
+- Assisted boot requires `/bin/sh`, device discovery via `/dev/disk/by-partuuid`, `blkid` with probing support and kernel Device Mapper support. The mapping helper runs independently of the ISO's `dmsetup`, `libdevmapper` and `blockdev`. If Device Mapper is unavailable, try native boot with Esc.
 - Verify the ISO before copying. Use cleanly unmounted media, avoid duplicate partition UUIDs and keep the drive connected and read-only during assisted boot.
 - Both tested Ubuntu Server menus emit a `grub_platform` command error from the ISO's own configuration. Both reached the installer language selection on exFAT.
 

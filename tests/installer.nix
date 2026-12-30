@@ -1,4 +1,4 @@
-{ pkgs, installer, portable ? false }:
+{ pkgs, installer, portable ? false, initrds ? null }:
 pkgs.testers.runNixOSTest {
   name = if portable then "multiboot-portable" else "multiboot-installer";
   nodes.machine = { ... }: {
@@ -59,5 +59,31 @@ pkgs.testers.runNixOSTest {
     machine.succeed("sha256sum /dev/sda > /tmp/legacy")
     machine.fail("multiboot update /dev/sda")
     machine.succeed("sha256sum -c /tmp/legacy")
+    ${pkgs.lib.optionalString (initrds != null) ''
+      # Exercise the actual initramfs binary without another VM.
+      machine.succeed("cd /tmp && ${pkgs.cpio}/bin/cpio -id multiboot/mapper < ${initrds}/multiboot.cpio")
+      machine.succeed("modprobe dm_mod")
+      machine.succeed("dd if=/dev/urandom of=/tmp/source bs=512 count=32")
+      source = machine.succeed("losetup --find --show /tmp/source").strip()
+      mapper = f"/tmp/multiboot/mapper {source}"
+      for invalid in ("", "0 0", "0 3", "31 4", "-1 4", "0 4 extra", "18446744073709551616 4"):
+          machine.fail(f"echo '{invalid}' | {mapper}")
+      machine.succeed("test ! -e /dev/mapper/multiboot")
+      machine.succeed(f"test $(blockdev --getro {source}) = 0")
+      # A conflicting path forces verification to fail after activation.
+      # The following create only works if the helper removed its device.
+      machine.succeed("mkdir /dev/mapper/multiboot")
+      machine.fail(f"echo '4 8' | {mapper}")
+      machine.succeed("udevadm settle")
+      machine.succeed("rmdir /dev/mapper/multiboot")
+      machine.succeed(f"printf '16 4\\n0 4\\n' | {mapper}")
+      machine.succeed(f"test $(blockdev --getro {source}) = 1")
+      machine.succeed("test $(blockdev --getro /dev/mapper/multiboot) = 1")
+      # An existing mapping must survive a failed second create.
+      machine.fail(f"echo '4 8' | {mapper}")
+      machine.succeed("dd if=/tmp/source bs=512 skip=16 count=4 >/tmp/expected")
+      machine.succeed("dd if=/tmp/source bs=512 count=4 >>/tmp/expected")
+      machine.succeed("cmp /tmp/expected /dev/mapper/multiboot")
+    ''}
   '';
 }

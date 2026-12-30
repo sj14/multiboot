@@ -40,6 +40,8 @@ The [exFAT patch](grub/extents.patch) lets GRUB report data runs through its rea
 
 The mapping tests boot SeaBIOS and OVMF. To check a fragmented ISO crossing the 4 GiB boundary, use a temporary filesystem that supports sparse files and append `--large` to the `tests/extents.py` command.
 
+The installer VM in `nix flake check` extracts the static mapping helper from the actual CPIO archive. It checks invalid maps, rollback after a conflicting device path, read-only access, noncontiguous ranges and preservation of an existing mapping. The optional Debian test also checks that the installer mounted the mapped ISO read-only before partitioning.
+
 ```sh
 nix build .#efi
 (cd result && sha256sum -c SHA256SUMS)

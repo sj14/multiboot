@@ -1,28 +1,14 @@
-prepare_media() {
-    # Keep the installer's package database and system libraries untouched.
-    cd /multiboot
-    for package in md dm lib; do
-        stage="unpack Debian $package.udeb"
-        ar p "$package.udeb" data.tar.xz | unxz | tar -xf -
-    done
-    stage="load Debian Device Mapper module"
-    module=lib/modules/$(uname -r)/kernel/drivers/md/dm-mod.ko
-    unxz "$module.xz"
-    insmod "$module"
-    export LD_LIBRARY_PATH=/multiboot/usr/lib/x86_64-linux-gnu
-    PATH=/multiboot/usr/sbin:$PATH
-    cd /
-}
+stage="load Debian Device Mapper module"
+cd /multiboot
+module=lib/modules/$(uname -r)/kernel/drivers/md/dm-mod.ko
+ar p md.udeb data.tar.xz | unxz | tar -xf - "./$module.xz"
+unxz "$module.xz"
+insmod "$module"
+cd /
 
-mount_media() {
-    # cdrom-detect accepts an existing mount but does not scan mapper devices.
-    stage="mount Debian installation media at /cdrom"
-    # Debian's apt-cdrom-setup leaves disk-backed media mounted when
-    # /hd-media exists. Otherwise it tries to eject and remount a physical CD.
-    mkdir -p /cdrom /hd-media
-    mount -t iso9660 -o ro /dev/mapper/multiboot /cdrom
-    # cdrom-detect exits early on an existing mount and skips this request.
-    mkdir -p /var/lib/anna-install
-    echo apt-cdrom-setup >>/var/lib/anna-install/queue
-    log "Debian installation media mounted at /cdrom"
-}
+# list-devices cd uses ID_CDROM. Let cdrom-detect mount the ISO and set up APT.
+stage="register Debian installation media"
+mkdir -p /run/udev/rules.d
+echo 'SUBSYSTEM=="block", KERNEL=="dm-*", ATTR{dm/name}=="multiboot", ENV{ID_CDROM}="1"' \
+    > /run/udev/rules.d/99-multiboot.rules
+udevadm control --reload
