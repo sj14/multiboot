@@ -34,14 +34,14 @@
         exfatprogs
         mtools
       ];
-      crossInstaller = os: arch:
+      crossBuild = base: name: args: os: arch:
         let
-          exe = "multiboot" + pkgs.lib.optionalString (os == "windows") ".exe";
+          exe = name + pkgs.lib.optionalString (os == "windows") ".exe";
         in
-        self.packages.${system}.installer-linux-amd64.overrideAttrs {
+        base.overrideAttrs {
           buildPhase = ''
             runHook preBuild
-            GOOS=${os} GOARCH=${arch} go build -trimpath -tags bootassets -o ${exe} ./cmd/multiboot
+            GOOS=${os} GOARCH=${arch} go build -trimpath -o ${exe} ${args}
             runHook postBuild
           '';
           doCheck = false;
@@ -50,6 +50,12 @@
           '';
           dontStrip = true;
         };
+      crossInstaller = crossBuild self.packages.${system}.installer-linux-amd64 "multiboot" "-tags bootassets ./cmd/multiboot";
+      crossGui = os: arch:
+        let
+          args = pkgs.lib.optionalString (os == "windows") "-ldflags=-H=windowsgui " + ".";
+        in
+        crossBuild self.packages.${system}.installer-gui "multiboot-gui" args os arch;
     in
     {
       checks.${system} = {
@@ -73,10 +79,33 @@
         installer-windows-amd64 = crossInstaller "windows" "amd64";
         installer-darwin-amd64 = crossInstaller "darwin" "amd64";
         installer-darwin-arm64 = crossInstaller "darwin" "arm64";
+        installer-gui-windows-amd64 = crossGui "windows" "amd64";
+        installer-gui-darwin-amd64 = crossGui "darwin" "amd64";
+        installer-gui-darwin-arm64 = crossGui "darwin" "arm64";
+        installer-gui = pkgs.buildGoModule {
+          pname = "multiboot-gui";
+          version = "dev";
+          src = ./installer;
+          modRoot = "gui";
+          vendorHash = "sha256-bNAI1q4Vw5v9U1ujAztu01+AEmt8I+DWTZ6f8uTRUEI=";
+          nativeBuildInputs = [ pkgs.makeWrapper ];
+          env.CGO_ENABLED = "0";
+          ldflags = [ "-X main.helper=${self.packages.${system}.installer-linux-amd64}/bin/multiboot-helper" ];
+          postInstall = ''
+            mv "$out/bin/gui" "$out/bin/multiboot-gui"
+            wrapProgram "$out/bin/multiboot-gui" \
+              --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath (with pkgs; [
+                zlib libx11 libxft libxrender fontconfig freetype libxext libxrandr libxscrnsaver
+              ])}
+          '';
+        };
         installer-linux-amd64 = pkgs.buildGoModule {
           pname = "multiboot";
           version = "dev";
-          src = ./installer;
+          src = pkgs.lib.fileset.toSource {
+            root = ./installer;
+            fileset = pkgs.lib.fileset.difference ./installer ./installer/gui;
+          };
           vendorHash = "sha256-To0qIZ8xEEYExmYojltJDJauYc5Nrhvz2oagR3jVcGk=";
           env.CGO_ENABLED = "0";
           tags = [ "bootassets" ];

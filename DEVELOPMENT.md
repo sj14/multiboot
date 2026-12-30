@@ -45,6 +45,20 @@ The Go installer reads Linux sysfs for device identity, USB ancestry, partition 
 
 Run `nix build --no-link .#checks.x86_64-linux.go-installer` with KVM to exercise installation and updates on a virtual USB disk.
 
+### Graphical installer
+
+The Linux GUI uses [tk9.0](https://gitlab.com/cznic/tk9.0) in a separate Go module under `installer/gui`. Use a regular desktop session with X11 or XWayland, `pkexec` on `PATH` and a polkit authentication agent. Start the GUI as your desktop user. The Nix package supplies the matching privileged helper.
+
+```sh
+nix run .#installer-gui
+```
+
+Back up the drive, disable automount and unmount its partitions before proceeding. Click **Refresh**, select the USB drive and check its path, capacity, model and serial number. **Install** erases the entire drive and requires typing `ERASE /dev/sdX` with the displayed path. **Update** checks the existing layout and preserves the data partition. Authorize the helper when prompted and keep the drive connected until the operation finishes. If you unplug and reconnect the drive, refresh and select it again.
+
+The GUI passes the selected drive's kernel disk sequence number to the helper. The helper checks it before writing and applies the same disk checks as the CLI. The GUI itself runs without administrator privileges. The progress bar shows activity, not a completion percentage.
+
+For builds of the interface only, use `.#installer-gui-windows-amd64`, `.#installer-gui-darwin-arm64` or `.#installer-gui-darwin-amd64`. These previews have no disk access. The GUI uses `bin/multiboot-gui` (`bin/multiboot-gui.exe` on Windows).
+
 ### Update from a checkout
 
 Back up the drive, disable automount and unmount all its partitions. Verify the whole USB disk with `lsblk` as above. Keep the drive connected until the update finishes.

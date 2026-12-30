@@ -8,6 +8,8 @@ var errUnsupported = errors.New("disk access is not implemented in this preview 
 
 func List() error { return errUnsupported }
 
-func Open(path string, confirm func(string) error) (Device, error) {
+func Drives() ([]Drive, error) { return nil, errUnsupported }
+
+func Open(target Target, confirm func(string) error) (Device, error) {
 	return nil, errUnsupported
 }

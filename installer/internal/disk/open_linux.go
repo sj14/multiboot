@@ -19,13 +19,22 @@ type device struct {
 
 func (d *device) Size() int64 { return d.size }
 
-func Open(path string, confirm func(string) error) (Device, error) {
+func Open(target Target, confirm func(string) error) (Device, error) {
 	if os.Geteuid() != 0 {
 		return nil, errors.New("run as root")
 	}
+	path := target.Path
 	d, err := identify(path)
 	if err != nil {
 		return nil, err
+	}
+	if target.Sequence != "" && d.sequence != target.Sequence {
+		return nil, errors.New("drive changed; refresh the drive list")
+	}
+	if target.Sequence == "" {
+		if err := printDisks([]string{filepath.Base(path)}, nil); err != nil {
+			return nil, err
+		}
 	}
 	if confirm != nil {
 		if err := confirm(path); err != nil {

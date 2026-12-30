@@ -141,11 +141,7 @@ func printDisks(names []string, used map[string]string) error {
 	return w.Flush()
 }
 
-func printDisk(w *tabwriter.Writer, name string, used map[string]string) error {
-	usb, err := usbParent(name)
-	if err != nil {
-		return err
-	}
+func description(name, usb string) (string, string) {
 	model, _ := attr(name, "device/model")
 	serial, _ := attr(name, "device/serial")
 	if usb != "" {
@@ -153,6 +149,47 @@ func printDisk(w *tabwriter.Writer, name string, used map[string]string) error {
 			serial = strings.TrimSpace(string(b))
 		}
 	}
+	return model, serial
+}
+
+// Drives includes busy USB sticks so the GUI can explain why they are disabled.
+func Drives() ([]Drive, error) {
+	entries, err := os.ReadDir(blockDir)
+	if err != nil {
+		return nil, err
+	}
+	var drives []Drive
+	for _, entry := range entries {
+		name := entry.Name()
+		path := "/dev/" + name
+		if !diskPath.MatchString(path) {
+			continue
+		}
+		usb, err := usbParent(name)
+		if err != nil || usb == "" || requireAttr(name, "removable", "1") != nil {
+			continue
+		}
+		d, err := identify(path)
+		drive := Drive{Target: Target{Path: path, Sequence: d.sequence}}
+		drive.Model, drive.Serial = description(name, usb)
+		size, sizeErr := sectors(name)
+		drive.Bytes = size * SectorSize
+		if err != nil {
+			drive.Unavailable = err.Error()
+		} else if sizeErr != nil || requireAttr(name, "diskseq", d.sequence) != nil {
+			drive.Unavailable = "Drive changed. Refresh the list."
+		}
+		drives = append(drives, drive)
+	}
+	return drives, nil
+}
+
+func printDisk(w *tabwriter.Writer, name string, used map[string]string) error {
+	usb, err := usbParent(name)
+	if err != nil {
+		return err
+	}
+	model, serial := description(name, usb)
 	parts, err := partitions(name)
 	if err != nil {
 		return err
@@ -226,7 +263,7 @@ func identify(path string) (disk, error) {
 	if err := d.check(); err != nil {
 		return disk{}, err
 	}
-	return d, printDisks([]string{name}, nil)
+	return d, nil
 }
 
 func (d disk) check() error {

@@ -11,16 +11,36 @@ func Install(path string, confirm func(string) error) error {
 	if confirm == nil {
 		return errors.New("installation requires confirmation")
 	}
-	return prepare(path, confirm)
+	return prepare(disk.Target{Path: path}, confirm)
 }
 
-func Update(path string) error { return prepare(path, nil) }
+func Update(path string) error { return prepare(disk.Target{Path: path}, nil) }
 
-func prepare(path string, confirm func(string) error) error {
+// RunSelected is the entry point of the privileged graphical installer helper.
+func RunSelected(target disk.Target, action, confirmation string) error {
+	if target.Sequence == "" {
+		return errors.New("missing drive identity")
+	}
+	switch action {
+	case "install":
+		return prepare(target, func(path string) error {
+			if confirmation != "ERASE "+path {
+				return errors.New("incorrect erase confirmation")
+			}
+			return nil
+		})
+	case "update":
+		return prepare(target, nil)
+	default:
+		return errors.New("unknown operation")
+	}
+}
+
+func prepare(target disk.Target, confirm func(string) error) error {
 	if err := validateAssets(); err != nil {
 		return err
 	}
-	d, err := disk.Open(path, confirm)
+	d, err := disk.Open(target, confirm)
 	if err != nil {
 		return err
 	}

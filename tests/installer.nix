@@ -48,6 +48,12 @@ pkgs.testers.runNixOSTest {
       machine.succeed("${pkgs.exfatprogs}/bin/fsck.exfat -n /dev/sda3")
       machine.succeed("${pkgs.dosfstools}/bin/fsck.fat -n /dev/sda2")
       machine.succeed("${pkgs.mtools}/bin/mdir -i /dev/sda2 ::EFI/BOOT/BOOTX64.EFI ::BIOS.TAR")
+      # The GUI passes the selected insertion's diskseq through pkexec.
+      seq = machine.succeed("cat /sys/class/block/sda/diskseq").strip()
+      machine.fail(f"multiboot-helper install /dev/sda {seq} 'ERASE /dev/sdb'")
+      machine.fail(f"multiboot-helper install /dev/sda {int(seq)+1} 'ERASE /dev/sda'")
+      machine.fail(f'multiboot-helper update /dev/sda {int(seq)+1} ""')
+      machine.succeed(f'multiboot-helper update /dev/sda {seq} ""')
     ''}
     machine.succeed(f"mkdir -p {mountpoint} && mount /dev/sda3 {mountpoint} && echo sample >{mountpoint}/isos/example.iso")
     machine.fail("multiboot install /dev/sda")

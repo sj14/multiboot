@@ -5,6 +5,19 @@ import "io"
 
 const SectorSize = 512
 
+// Target binds a GUI selection to one insertion of a removable drive.
+// CLI callers leave Sequence empty and confirm after identification.
+type Target struct {
+	Path, Sequence string
+}
+
+type Drive struct {
+	Target
+	Model, Serial string
+	Bytes         uint64
+	Unavailable   string
+}
+
 type Storage interface {
 	io.ReaderAt
 	io.WriterAt
