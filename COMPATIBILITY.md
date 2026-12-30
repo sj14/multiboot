@@ -23,7 +23,9 @@ Debian Live 13.8.0 Standard amd64 reached the live shell on exFAT with the same 
 
 Arch Linux 2026.12.01 x86_64 reached its live root shell on exFAT using native loopback boot.
 
-Ubuntu Server and NixOS have not been verified under BIOS. The BIOS path requires a PC capable of booting GPT USB media and an x86-64 CPU for the supplied initramfs. Windows Setup is available only through UEFI.
+NixOS Minimal 27.05pre1153835.c4761e97a7a1 reached its live shell on exFAT using assisted boot with `/EFI/BOOT/grub.cfg`. Both Arch and NixOS were retested under SeaBIOS and OVMF after moving ISO sector mapping to GRUB.
+
+Ubuntu Server has not been verified under BIOS. The BIOS path requires a PC capable of booting GPT USB media and an x86-64 CPU for the supplied initramfs. Windows Setup is available only through UEFI.
 
 ## Checksums (SHA-256)
 
