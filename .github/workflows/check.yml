@@ -55,13 +55,13 @@ jobs:
         run: |
           nix build .#portable -o result-portable
           mkdir release
-          cp result/BOOTX64.EFI result-portable/multiboot-linux-x86_64.tar.gz release/
+          cp result-portable/multiboot-linux-x86_64.tar.gz release/
           cd release
-          tar -xOzf multiboot-linux-x86_64.tar.gz multiboot-linux-x86_64/BOOTX64.EFI | cmp - BOOTX64.EFI
+          tar -xOzf multiboot-linux-x86_64.tar.gz multiboot-linux-x86_64/BOOTX64.EFI | cmp - ../result/BOOTX64.EFI
           for file in mbr.bin core.img BIOS.TAR; do
             tar -xOzf multiboot-linux-x86_64.tar.gz "multiboot-linux-x86_64/bios/$file" | cmp - "../result-bios/$file"
           done
-          sha256sum BOOTX64.EFI multiboot-linux-x86_64.tar.gz > SHA256SUMS
+          sha256sum multiboot-linux-x86_64.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: multiboot-release
@@ -94,7 +94,7 @@ jobs:
           cp ../result/upstream-sources.tar.gz .
           sha256sum upstream-sources.tar.gz >> SHA256SUMS
           tag=$GITHUB_REF_NAME
-          assets=(BOOTX64.EFI multiboot-linux-x86_64.tar.gz SHA256SUMS upstream-sources.tar.gz)
+          assets=(multiboot-linux-x86_64.tar.gz SHA256SUMS upstream-sources.tar.gz)
           if gh release view "$tag" >/dev/null; then
             gh release upload "$tag" "${assets[@]}" --clobber
           else

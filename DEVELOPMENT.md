@@ -61,7 +61,7 @@ Choose one of these release methods:
 - **GitHub web UI:** Open **Releases → Draft a new release**, create the tag on the desired commit, enter the title and notes, then click **Publish release**. The release is public immediately. CI attaches the files after the checks pass, keeping your title and notes.
 - **Tag only:** Optionally include `releases/vX.Y.Z.md` in the commit. Push the tag to GitHub. After the checks pass, CI creates a public release using that file or GitHub-generated notes.
 
-Check the **Build and boot** run in Actions. The release job uploads `BOOTX64.EFI`, `multiboot-linux-x86_64.tar.gz`, `upstream-sources.tar.gz` and `SHA256SUMS`. Rerunning the job replaces files with the same names. Verify the downloads using the README instructions.
+Check the **Build and boot** run in Actions. The release job uploads `multiboot-linux-x86_64.tar.gz`, `upstream-sources.tar.gz` and `SHA256SUMS`. CI verifies that the installer includes the tested BIOS and UEFI boot files. Rerunning the job replaces files with the same names. Verify the downloads using the README instructions.
 
 ## Licensing and sources
 
