@@ -1,0 +1,83 @@
+package installer
+
+import (
+	"os"
+	"testing"
+)
+
+func testDisk(t *testing.T) layout {
+	t.Helper()
+	f, err := os.CreateTemp(t.TempDir(), "disk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	if err := f.Truncate(1 << 30); err != nil {
+		t.Fatal(err)
+	}
+	l, err := newLayout(f, 1<<30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
+
+func TestPartitionBounds(t *testing.T) {
+	l := testDisk(t)
+	for _, p := range []partition{l.bios, l.esp, l.data} {
+		for _, offset := range []int64{-1, p.size - 1, p.size, 1<<63 - 1} {
+			if n, err := p.WriteAt([]byte{1, 2}, offset); n != 0 || err == nil {
+				t.Fatalf("accepted out-of-bounds write at %d", offset)
+			}
+		}
+	}
+}
+
+func TestEmbeddedInstallAndUpdate(t *testing.T) {
+	if len(espImage) == 0 {
+		t.Skip("requires Nix boot assets")
+	}
+	if err := validateAssets(); err != nil {
+		t.Fatal(err)
+	}
+	l := testDisk(t)
+	if err := l.format(); err != nil {
+		t.Fatal(err)
+	}
+	for _, update := range []bool{false, true} {
+		if err := l.verifyGPT(); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.checkVolumes(update); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.writeBoot(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestBothGPTCopiesRequired(t *testing.T) {
+	l := testDisk(t)
+	if err := l.writeGPT(); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.verifyGPT(); err != nil {
+		t.Fatal(err)
+	}
+	for _, offset := range []int64{450, sector, 2 * sector, l.disk.size - 33*sector, l.disk.size - sector} {
+		b := make([]byte, 1)
+		if _, err := l.disk.ReadAt(b, offset); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := l.disk.WriteAt([]byte{b[0] ^ 1}, offset); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.verifyGPT(); err == nil {
+			t.Fatalf("accepted corruption at %d", offset)
+		}
+		if _, err := l.disk.WriteAt(b, offset); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -40,6 +40,7 @@
         go-installer = import ./tests/installer.nix {
           inherit pkgs;
           installer = self.packages.${system}.go-installer;
+          reference = self.packages.${system}.default;
         };
         installer = import ./tests/installer.nix {
           inherit pkgs initrds;
@@ -56,13 +57,18 @@
           pname = "multiboot";
           version = "dev";
           src = ./installer;
-          vendorHash = null;
-          nativeBuildInputs = [ pkgs.makeWrapper ];
-          postInstall = ''
-            wrapProgram "$out/bin/multiboot" \
-              --set PATH ${pkgs.lib.makeBinPath tools} \
-              --set EFI ${efi}/BOOTX64.EFI \
-              --set BIOS ${bios}
+          vendorHash = "sha256-To0qIZ8xEEYExmYojltJDJauYc5Nrhvz2oagR3jVcGk=";
+          env.CGO_ENABLED = "0";
+          tags = [ "bootassets" ];
+          preBuild = ''
+            boot=internal/installer/boot
+            mkdir -p "$boot"
+            cp ${bios}/{core.img,mbr.bin,BIOS.TAR} ${efi}/BOOTX64.EFI "$boot/"
+            truncate -s 256M esp.img
+            ${pkgs.dosfstools}/bin/mkfs.vfat --invariant -F 32 -n MULTIBOOT esp.img
+            export SOURCE_DATE_EPOCH=1700000000
+            ${pkgs.mtools}/bin/mmd -i esp.img ::EFI ::EFI/BOOT
+            gzip -n -c esp.img > "$boot/esp.gz"
           '';
         };
         inherit efi bios initrds;

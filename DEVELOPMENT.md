@@ -23,7 +23,11 @@ No firmware variables are changed. `nix run . --` also exposes the installer whe
 
 ### Experimental Go installer (Linux)
 
-Build with `nix build .#go-installer -o result-go`. Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. It uses the existing disk utilities and boot files through a Nix wrapper. The default package and portable archive still use Bash.
+Build with `nix build .#go-installer -o result-go`. Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package and portable archive still use Bash.
+
+The Go binary embeds the BIOS and EFI boot files and a compressed 256 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` and `/isos`. No external programs or filesystem mounts are needed at runtime. A plain Go build without the Nix assets only supports `list`.
+
+The installer holds one exclusive descriptor for the whole disk. It writes the three partitions at fixed offsets and checks both GPT copies before updating. Updates require the standard Multiboot layout, the two volume labels and existing boot files. They leave the data partition untouched. As with the Bash installer, keep the drive connected until the operation finishes.
 
 The Go installer reads Linux sysfs for device identity, USB ancestry, partition layout and sizes. It checks `/proc/self/mountinfo`, `/proc/swaps` and sysfs holders before writing. Run it in the host mount namespace so these checks can see host mounts.
 
