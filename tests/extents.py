@@ -1,4 +1,4 @@
-"""Reconstruct an ISO from the actual GRUB mapping on a virtual USB drive."""
+"""Reconstruct an ISO from the actual GRUB mapping on a virtual disk."""
 import os
 from pathlib import Path
 import re

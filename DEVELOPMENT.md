@@ -50,7 +50,9 @@ Keep the GRUB sector map, Debian hooks and integration tests. Let the distributi
 
 The [exFAT patch](grub/extents.patch) lets GRUB report data runs through its read hook without reading the ISO payload. Only the patched exFAT driver supports this use of a null buffer. Review both contiguous and FAT-chain reads when updating GRUB. [mbmap.c](grub/mbmap.c) exposes `(proc)/multiboot.map` while the assisted menu runs. Each line contains a partition-relative start sector and sector count in 512-byte units. GRUB's `newc` loader passes the map to Linux at boot, so it is absent from the static CPIO archive.
 
-The mapping tests boot SeaBIOS and OVMF. To check a fragmented ISO crossing the 4 GiB boundary, use a temporary filesystem that supports sparse files and append `--large` to the `tests/extents.py` command.
+The synthetic tests use KVM in CI. For each firmware (SeaBIOS and OVMF), `tests/check.py` boots the first ISO from removable xHCI USB storage through menu selection. The remaining menu and sector-map cases attach the same disk layout via VirtIO. This keeps OVMF USB enumeration failures isolated to the USB test. Live boots still use USB. On failure, CI saves serial and QEMU output in `grub-boot-log`. Set `BOOT_LOG` to an absolute file path to collect the same output locally.
+
+To check a fragmented ISO crossing the 4 GiB boundary, use a temporary filesystem that supports sparse files and append `--large` to the `tests/extents.py` command.
 
 The supplemental archive carries static BusyBox, util-linux (`blkid`, `blockdev`) and LVM2 (`dmsetup`) under `/multiboot/bin`. Only Multiboot scripts use this private search path. The static nixpkgs LVM2 package normally installs just the library, so [the build](initrd/default.nix) also builds upstream's `dmsetup.static` target. When updating LVM2, boot NixOS to check that udev still discovers the mapped ISO by label.
 

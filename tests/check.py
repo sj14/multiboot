@@ -1,4 +1,4 @@
-"""Exercise GRUB with fresh firmware state and a single virtual USB drive."""
+"""Exercise GRUB with fresh firmware state and the same disk image on USB or VirtIO."""
 from pathlib import Path
 import subprocess as sp
 import tempfile
@@ -16,20 +16,25 @@ class FirmwareLoadError(RuntimeError):
     pass
 
 
-def boot(expected, marker, escape=False):
+def boot(expected, marker, escape=False, *, usb=False):
     # OVMF occasionally fails to enumerate the emulated USB drive. Retry
     # the identical disk once, only for this specific pre-GRUB error.
     try:
-        return boot_once(expected, marker, escape)
+        return boot_once(expected, marker, escape, usb)
     except FirmwareLoadError as error:
         print(f'{error}; retrying with fresh firmware state', flush=True)
-        return boot_once(expected, marker, escape)
+        return boot_once(expected, marker, escape, usb)
 
 
-def boot_once(expected, marker, escape):
-    command = [scripts / 'boot.sh', 'usb.img']
+def boot_once(expected, marker, escape, usb):
+    if usb:
+        command = [scripts / 'boot.sh', 'usb.img']
+    else:
+        command = [scripts / 'boot.sh', '--no-usb', '-drive',
+                   'if=virtio,format=raw,snapshot=on,file=usb.img']
+    print(f"Boot: {os.environ['FIRMWARE']} via {'USB' if usb else 'VirtIO'}", flush=True)
     env = dict(os.environ, MEMORY='1024')
-    with sp.Popen(command, env=env, stdin=sp.PIPE, stdout=sp.PIPE) as vm:
+    with sp.Popen(command, env=env, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.STDOUT) as vm:
         log = b''
         sent = False
         escaped = False
@@ -64,6 +69,10 @@ def boot_once(expected, marker, escape):
             raise RuntimeError(f'Boot failed: {log[-1500:]}')
         finally:
             vm.terminate()
+            if os.environ.get('BOOT_LOG'):
+                with open(os.environ['BOOT_LOG'], 'ab') as output:
+                    output.write(f"\n{env['FIRMWARE']} {command} {expected} {marker}\n".encode())
+                    output.write(log)
 
 
 def run(*args):
@@ -71,7 +80,7 @@ def run(*args):
 
 
 def check():
-    run('truncate', '-s', '1G', 'data.img')
+    run('truncate', '-s', '64M', 'data.img')
     run('mkfs.exfat', 'data.img')
     cfg = Path('tree/boot/grub/loopback.cfg')
     cfg.parent.mkdir(parents=True)
@@ -101,9 +110,11 @@ def check():
         run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', *files)
         run(scripts / 'image.sh')
         for firmware in ('bios', 'uefi'):
-            print(f'Firmware: {firmware}', flush=True)
             os.environ['FIRMWARE'] = firmware
-            if name == 'second.iso':
+            if name == 'first.iso':
+                # Exercise removable USB boot once per firmware, through ISO selection.
+                boot(name, marker, usb=True)
+            elif name == 'second.iso':
                 boot(name, 'Original GRUB menu')
                 boot(name, marker, escape=True)
             elif name == 'windows.iso' and firmware == 'bios':
