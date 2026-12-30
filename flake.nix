@@ -37,6 +37,10 @@
     in
     {
       checks.${system} = {
+        go-installer = import ./tests/installer.nix {
+          inherit pkgs;
+          installer = self.packages.${system}.go-installer;
+        };
         installer = import ./tests/installer.nix {
           inherit pkgs initrds;
           installer = self.packages.${system}.default;
@@ -48,6 +52,19 @@
         };
       };
       packages.${system} = {
+        go-installer = pkgs.buildGoModule {
+          pname = "multiboot";
+          version = "dev";
+          src = ./installer;
+          vendorHash = null;
+          nativeBuildInputs = [ pkgs.makeWrapper ];
+          postInstall = ''
+            wrapProgram "$out/bin/multiboot" \
+              --set PATH ${pkgs.lib.makeBinPath tools} \
+              --set EFI ${efi}/BOOTX64.EFI \
+              --set BIOS ${bios}
+          '';
+        };
         inherit efi bios initrds;
         portable = portable.package;
         sources = pkgs.runCommand "multiboot-sources" { } ''
@@ -72,6 +89,7 @@
       };
       devShells.${system}.default = pkgs.mkShell {
         packages = tools ++ [
+          pkgs.go
           pkgs.qemu_kvm
           pkgs.libarchive
           pkgs.python3

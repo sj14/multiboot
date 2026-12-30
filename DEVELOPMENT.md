@@ -21,6 +21,12 @@ sudo ./result/bin/multiboot install /dev/sdX
 
 No firmware variables are changed. `nix run . --` also exposes the installer when already running as root.
 
+### Experimental Go installer (Linux)
+
+Build with `nix build .#go-installer -o result-go`. Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. It uses the existing disk utilities and boot files through a Nix wrapper. The default package and portable archive still use Bash.
+
+Run `nix build --no-link .#checks.x86_64-linux.go-installer` with KVM to exercise installation and updates on a virtual USB disk.
+
 ### Update from a checkout
 
 Back up the drive, disable automount and unmount all its partitions. Verify the whole USB disk with `lsblk` as above. Keep the drive connected until the update finishes.
