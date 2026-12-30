@@ -23,9 +23,9 @@ No firmware variables are changed. `nix run . --` also exposes the installer whe
 
 ### Experimental Go installer
 
-On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a single executable for the CLI and GUI. `go-installer` and `installer-gui` are aliases. Start `./result-go/bin/multiboot` without arguments to open the GUI in a desktop session. With no `DISPLAY` or when running as root, it prints usage instead. Use `gui`, `--help` or `--version` explicitly to select the interface, show help or print the build revision.
+On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a single executable for the CLI and GUI. `go-installer` and `installer-gui` are aliases. Start `./result-go/bin/multiboot` without arguments to open the GUI in a desktop session. With neither `WAYLAND_DISPLAY` nor `DISPLAY` set, or when running as root, it prints usage instead. Use `gui`, `--help` or `--version` explicitly to select the interface, show help or print the build revision.
 
-Append `-cli` to any platform package name for a smaller executable without Tk. For example, `nix build .#installer-linux-amd64-cli -o result-cli` builds a statically linked Linux CLI. The combined Linux binary uses the Nix dynamic loader and glibc even for CLI commands. Only the GUI needs an X server and the Tk runtime libraries. Keep the Nix store dependencies available.
+Append `-cli` to any platform package name for a smaller executable without the GUI. For example, `nix build .#installer-linux-amd64-cli -o result-cli` builds a statically linked Linux CLI. The combined Linux binary uses the Nix dynamic loader and glibc even for CLI commands. Only the GUI needs a graphical session. Keep the Nix store dependencies available.
 
 The following previews check cross-compilation only. All Windows and macOS disk operations, including `list`, return an error until their native backends are available. The macOS executables are for Apple Silicon and Intel hosts respectively. The embedded boot loaders still target x86-64 PCs.
 
@@ -39,7 +39,7 @@ Each output contains `bin/multiboot` (`bin/multiboot.exe` on Windows). Windows b
 
 Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package and portable archive still use Bash.
 
-The Go binary embeds the BIOS and EFI boot files and a compressed 256 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` and `/isos`. The CLI needs no external disk utilities or filesystem mounts. From `installer/`, `go build ./cmd/multiboot` builds the CLI and `go build -tags gui ./cmd/multiboot` includes Tk. These local builds lack boot assets and refuse installation and updates.
+The Go binary embeds the BIOS and EFI boot files and a compressed 256 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` and `/isos`. The CLI needs no external disk utilities or filesystem mounts. From `installer/`, `go build ./cmd/multiboot` builds the CLI and `go build -tags gui ./cmd/multiboot` includes Shirei. These local builds lack boot assets and refuse installation and updates.
 
 The installer holds one exclusive descriptor for the whole disk. It writes the three partitions at fixed offsets and checks both GPT copies before updating. Updates require the standard Multiboot layout, the two volume labels and existing boot files. They leave the data partition untouched. As with the Bash installer, keep the drive connected until the operation finishes.
 
@@ -49,7 +49,7 @@ Run `nix build --no-link .#checks.x86_64-linux.go-installer` with KVM to exercis
 
 ### Graphical installer
 
-The Linux GUI uses [tk9.0](https://gitlab.com/cznic/tk9.0). Use a regular desktop session with X11 or XWayland, `pkexec` on `PATH` and a polkit authentication agent. Start the GUI as your desktop user.
+The GUI uses [Shirei](https://github.com/hasenj/go-shirei). On Linux it uses native Wayland when `WAYLAND_DISPLAY` is set and X11 otherwise. Use a regular desktop session with `pkexec` on `PATH` and a polkit authentication agent. Start the GUI as your desktop user.
 
 ```sh
 nix run .#installer-linux-amd64 -- gui
@@ -57,7 +57,15 @@ nix run .#installer-linux-amd64 -- gui
 
 Back up the drive, disable automount and unmount its partitions before proceeding. Click **Refresh**, select the USB drive and check its path, capacity, model and serial number. **Install** erases the entire drive and requires typing `ERASE /dev/sdX` with the displayed path. **Update** checks the existing layout and preserves the data partition. Authorize the operation when prompted and keep the drive connected until it finishes. If you unplug and reconnect the drive, refresh and select it again.
 
-The GUI checks ownership and permissions on its executable and parent directories before asking polkit to launch the same executable with elevated privileges. Use the Nix store installation. The privileged process checks the selected drive's kernel disk sequence number and applies the CLI's disk checks without opening a GUI. The progress bar shows activity, not a completion percentage.
+The GUI checks ownership and permissions on its executable and parent directories before asking polkit to launch the same executable with elevated privileges. Use the Nix store installation. The privileged process checks the selected drive's kernel disk sequence number and applies the CLI's disk checks without opening a GUI. A spinner indicates that the operation is in progress.
+
+For a read-only UI preview using simulated drives, run the following from the repository root. The test writes four PNGs to a fresh directory without opening a window or accessing a physical disk.
+
+```sh
+export MULTIBOOT_SNAPSHOTS="$(mktemp -d)"
+go -C installer test -tags gui -count=1 -run TestShireiScreens ./cmd/multiboot
+ls "$MULTIBOOT_SNAPSHOTS"
+```
 
 ### Update from a checkout
 

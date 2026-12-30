@@ -35,18 +35,15 @@
         mtools
       ];
       version = self.shortRev or self.dirtyShortRev or "dev";
-      tkLibs = pkgs.lib.makeLibraryPath (with pkgs; [
-        zlib libx11 libxft libxrender fontconfig freetype libxext libxrandr libxscrnsaver
-      ]);
+      installerTags = gui: [ "bootassets" ] ++ pkgs.lib.optional gui "gui";
       installer = gui: pkgs.buildGoModule {
         pname = "multiboot";
         inherit version;
         src = ./installer;
-        vendorHash = "sha256-NYWv84CTHMM+XZp9//4i2UYLAMhb+uq4n9+PBFZUy3A=";
+        vendorHash = "sha256-utO1W+0IceQg3W8W5FFW4s5cBZ0kMkl8ZkcYTrlWhbs=";
         env.CGO_ENABLED = "0";
-        tags = [ "bootassets" ] ++ pkgs.lib.optional gui "gui";
-        ldflags = [ "-s" "-w" "-X main.version=${version}" ]
-          ++ pkgs.lib.optional gui "-X main.tkLibs=${tkLibs}";
+        tags = installerTags gui;
+        ldflags = [ "-s" "-w" "-X main.version=${version}" ];
         preBuild = ''
           boot=internal/installer/boot
           mkdir -p "$boot"
@@ -61,7 +58,7 @@
       crossInstaller = os: arch: gui:
         let
           exe = "multiboot" + pkgs.lib.optionalString (os == "windows") ".exe";
-          tags = "bootassets" + pkgs.lib.optionalString gui ",gui";
+          tags = pkgs.lib.concatStringsSep "," (installerTags gui);
         in
         (installer gui).overrideAttrs {
           buildPhase = ''

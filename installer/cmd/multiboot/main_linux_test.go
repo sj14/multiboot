@@ -7,6 +7,7 @@ import (
 
 func TestHeadlessCommands(t *testing.T) {
 	t.Setenv("DISPLAY", "")
+	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("HOME", "/proc/no-cache")
 	t.Setenv("XDG_CACHE_HOME", "/proc/no-cache")
 	for _, args := range [][]string{nil, {"--help"}, {"--version"}} {

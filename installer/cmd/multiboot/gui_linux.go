@@ -14,29 +14,6 @@ import (
 	"github.com/sj14/multiboot/installer/internal/disk"
 )
 
-// The Nix build supplies paths for the dependencies of Tk's embedded libraries.
-// The dynamic loader reads LD_LIBRARY_PATH at process startup.
-var tkLibs string
-
-func prepareGUI() error {
-	path := os.Getenv("LD_LIBRARY_PATH")
-	if tkLibs == "" || path == tkLibs || strings.HasPrefix(path, tkLibs+":") {
-		return nil
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	libs := tkLibs
-	if path != "" {
-		libs += ":" + path
-	}
-	if err := os.Setenv("LD_LIBRARY_PATH", libs); err != nil {
-		return err
-	}
-	return syscall.Exec(exe, os.Args, os.Environ())
-}
-
 // pkexec will reopen this path as root. Reject binaries or parent directories
 // that an unprivileged user can replace while authorization is pending.
 func trustedExecutable() (string, error) {

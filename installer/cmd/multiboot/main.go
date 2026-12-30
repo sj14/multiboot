@@ -24,7 +24,7 @@ func graphicalSession() bool {
 	if os.Geteuid() == 0 {
 		return false
 	}
-	return runtime.GOOS != "linux" || os.Getenv("DISPLAY") != ""
+	return runtime.GOOS != "linux" || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
 }
 
 func main() {
