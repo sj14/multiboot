@@ -114,7 +114,8 @@ def check():
         Path('esp.img').unlink()
 
 
-with tempfile.TemporaryDirectory() as work:
-    os.chdir(work)
-    check()
-    os.chdir(scripts)
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as work:
+        os.chdir(work)
+        check()
+        os.chdir(scripts)

@@ -52,6 +52,10 @@ For a live test, supply a verified ISO and allow space for three copies plus ove
 
 For Debian 13 Netinst, run `nix develop -c tests/live.sh --debian-netinst /absolute/path/image.iso`. The test accepts the graphical installer's language, country and keyboard defaults. Check the screenshot for “Detect network hardware”. This means the installer passed media detection and loaded additional components. The VM has no Ethernet card.
 
+For an optional offline installation test, use a verified Debian 13 amd64 Netinst ISO, KVM and a temporary directory on a filesystem that supports sparse files. Allow several GiB of free space. Run `nix develop -c python3 tests/debian.py /absolute/path/image.iso`. This test is separate from `nix flake check` and downloads no installation media.
+
+The test replaces the GRUB menu in a temporary ISO copy with a serial text install entry. The [preseed file](tests/preseed.cfg) lives on the virtual USB drive's EFI partition and authorizes automatic partitioning of the VM's blank `/dev/vda`. Use it only in the disposable VM. QEMU has 1.5 GiB RAM, a sparse 32 GiB target and no network. The test checks the media mount, waits for shutdown, then boots the target with the same UEFI variables and no USB device. It requires a serial login prompt. The disk images are temporary; the test prints the serial log path for diagnosis.
+
 To test a local Windows image, run `nix develop -c tests/live.sh --windows /absolute/path/windows.iso`. This uses a temporary exFAT image, 6 GiB guest RAM, no target disk and one Enter key press. Set `BOOT_SECONDS=180` before the command on slow hosts. Inspect `screen.ppm` for the setup screen; a successful QEMU exit alone does not establish a successful boot.
 
 ## Release process

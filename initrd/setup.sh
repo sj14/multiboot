@@ -51,25 +51,19 @@ if [ -f /multiboot/md.udeb ]; then
     log "Debian Device Mapper module loaded"
 fi
 
-if modprobe dm_mod 2>/dev/null || [ -e /dev/mapper/control ]; then
-    stage="read ISO extents"
-    /multiboot/exfat "$device" "$iso" > /run/multiboot.table
-    stage="create read-only Device Mapper mapping"
-    dmsetup create multiboot --readonly < /run/multiboot.table
-else
-    log "Device Mapper unavailable; trying loop device"
-    stage="load loop module"
-    modprobe loop
-    stage="mount $device read-only"
-    mkdir -p /run/multiboot
-    mount -t exfat -o ro,nodev,nosuid,noexec "$device" /run/multiboot
-    stage="attach ISO to loop device"
-    loop=$(losetup --read-only --find --show "/run/multiboot$iso")
-    mkdir -p /dev/mapper
-    ln -s "$loop" /dev/mapper/multiboot
-fi
+stage="load Device Mapper"
+[ -e /dev/mapper/control ] || modprobe dm_mod
+stage="read ISO extents"
+/multiboot/exfat "$device" "$iso" > /run/multiboot.table
+stage="create read-only Device Mapper mapping"
+dmsetup create multiboot --readonly < /run/multiboot.table
 stage="verify ISO mapping at /dev/mapper/multiboot"
-[ -b /dev/mapper/multiboot ] || exit 1
+tries=0
+while [ ! -b /dev/mapper/multiboot ]; do
+    [ "$tries" -lt 5 ] || exit 1
+    tries=$((tries+1))
+    sleep 1
+done
 log "ISO mapped at /dev/mapper/multiboot"
 if [ -f /multiboot/md.udeb ]; then
     mount_media

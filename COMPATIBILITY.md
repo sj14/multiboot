@@ -1,6 +1,6 @@
 # Compatibility
 
-Tests use QEMU x86-64, a single emulated USB drive, no network and no internal disk. A successful test means the live environment or installer started. It does not cover installation to disk, persistence, real hardware or other versions.
+The boot tests below use QEMU x86-64, a single emulated USB drive, no network and no internal disk. A successful boot means the live environment or installer started. Real hardware and other versions need separate testing.
 
 ## UEFI (OVMF)
 
@@ -14,6 +14,8 @@ The table records UEFI tests. Debian Live was retested on exFAT with the three-p
 | Debian 13.8.0 Netinst amd64 | Network hardware detection | Assisted, graphical installer |
 | Arch Linux 2026.12.01 x86_64 | Live root shell | Native, `/boot/grub/loopback.cfg` |
 | NixOS Minimal 27.05pre1153835.c4761e97a7a1 | Live shell | Assisted, `/EFI/BOOT/grub.cfg` |
+
+The separate [offline installation test](tests/debian.py) installed Debian 13.8.0 Netinst amd64 onto a blank virtual disk under UEFI and reached the installed system's login prompt with the USB drive removed. It uses a temporary copy with a serial text installer menu and automated answers. The graphical boot test uses the original ISO.
 
 ## Legacy BIOS (SeaBIOS)
 
@@ -55,9 +57,11 @@ Tested `Windows11_Client_x64_de-de_26300_9457.iso` on exFAT with 6 GiB of guest 
 
 The ISO's menu chooses the kernel, initrd files and boot parameters. GRUB resolves built-in commands before script functions, so the [mbconfig module](grub/mbconfig.c) temporarily registers higher-priority `linux` and `initrd` commands while the menu runs. It delegates to the original commands, adding `rdinit=/multiboot/init`, the data partition UUID, the ISO path, `live-media=/dev/mapper/multiboot` and one CPIO archive after the original initrds. It removes the temporary commands on return.
 
-The [bootstrap process](initrd/init.c) starts a worker and immediately executes the original `/init` as PID 1. This lets the distribution load its own drivers and start device discovery. The [worker](initrd/setup.sh) waits for the selected partition by PARTUUID, makes it read-only and exposes the ISO as a block device. The [exFAT helper](initrd/exfat.c) translates file extents into read-only Device Mapper ranges. If Device Mapper is unavailable, the worker can try mounting the data filesystem and creating a loop device; this fallback has not been validated in a live boot.
+The [bootstrap process](initrd/init.c) runs the original `/init` as PID 1. On Debian Netinst it registers an installer startup script. On initramfs-tools images with `/scripts/init-top/ORDER` it adds a step to `init-premount`. Both run [setup](initrd/setup.sh) synchronously after device discovery starts and before the search for installation media. Other initramfs layouts use a background worker, so their media search can still race setup.
 
-Debian Netinst needs access to `/cdrom` before it can load more installer components. GRUB adds the ISO's own `md-modules`, `dmsetup` and `libdevmapper` installer packages to the initramfs. The worker loads the Device Mapper module for the running kernel and mounts the mapped ISO read-only at `/cdrom`. This depends on the Debian amd64 package paths and XZ compression used by the tested image.
+Setup waits up to 30 seconds for the selected partition by PARTUUID and makes it read-only. The [exFAT helper](initrd/exfat.c) translates file extents into read-only Device Mapper ranges. Setup waits up to five seconds for `/dev/mapper/multiboot` to appear.
+
+Debian Netinst needs access to `/cdrom` before it can load more installer components. GRUB adds the ISO's own `md-modules`, `dmsetup` and `libdevmapper` installer packages to the initramfs. The [Debian script](initrd/debian.sh) loads the matching module, mounts the ISO read-only at `/cdrom` and requests `apt-cdrom-setup` so the offline package source remains available. This depends on the Debian amd64 package paths and XZ compression used by the tested image.
 
 ## Diagnosing assisted boot
 
@@ -66,7 +70,7 @@ The worker prints progress and the failed step to the console. In an early shell
 ## Limits
 
 - Assisted mode targets GRUB menus using `linux` and `initrd`. Other loaders, an existing `rdinit=`, unusual paths or missing initrd tools can prevent a boot. Native mode depends on the ISO's own support.
-- The worker needs `/bin/sh`, device discovery via `/dev/disk/by-partuuid`, early userspace tools including `blkid` and `blockdev`, and usually `dmsetup` with kernel Device Mapper support. The ISO must keep searching for its live media long enough for the mapping to appear.
+- Assisted boot requires `/bin/sh`, device discovery via `/dev/disk/by-partuuid`, early userspace tools including `blkid`, `blockdev` and `dmsetup`, and kernel Device Mapper support. If Device Mapper is unavailable, try native boot with Esc.
 - Verify the ISO before copying. Use cleanly unmounted media, avoid duplicate partition UUIDs and keep the drive connected and read-only during assisted boot.
 - Both tested Ubuntu Server menus emit a `grub_platform` command error from the ISO's own configuration. Both reached the installer language selection on exFAT.
 

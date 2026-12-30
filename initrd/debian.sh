@@ -17,7 +17,12 @@ prepare_media() {
 mount_media() {
     # cdrom-detect accepts an existing mount but does not scan mapper devices.
     stage="mount Debian installation media at /cdrom"
-    mkdir -p /cdrom
+    # Debian's apt-cdrom-setup leaves disk-backed media mounted when
+    # /hd-media exists. Otherwise it tries to eject and remount a physical CD.
+    mkdir -p /cdrom /hd-media
     mount -t iso9660 -o ro /dev/mapper/multiboot /cdrom
+    # cdrom-detect exits early on an existing mount and skips this request.
+    mkdir -p /var/lib/anna-install
+    echo apt-cdrom-setup >>/var/lib/anna-install/queue
     log "Debian installation media mounted at /cdrom"
 }

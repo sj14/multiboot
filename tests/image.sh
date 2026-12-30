@@ -7,6 +7,9 @@ mkfs.vfat -F32 -n MULTIBOOT esp.img
 mmd -i esp.img ::EFI ::EFI/BOOT
 mcopy -i esp.img "$EFI" ::EFI/BOOT/BOOTX64.EFI
 mcopy -i esp.img "$BIOS/BIOS.TAR" ::BIOS.TAR
+if [[ ${1:-} == --debian-install ]]; then
+    mcopy -i esp.img "$(dirname "$0")/preseed.cfg" ::preseed.cfg
+fi
 size=$(stat -c %s data.img)
 truncate -s $((size + 260*1024*1024)) usb.img
 sgdisk -n 1:2048:+2M -t 1:ef02 -n 2:0:+256M -t 2:ef00 -n 3:0:+$((size/512)) -t 3:0700 usb.img
