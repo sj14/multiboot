@@ -4,108 +4,283 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
+	"text/tabwriter"
 )
 
-func run(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s %v: %w", name, args, err)
-	}
-	return nil
+const blockDir = "/sys/class/block"
+
+var diskPath = regexp.MustCompile(`^/dev/sd[a-z]+$`)
+
+type disk struct {
+	path, id, sequence string
 }
 
-func output(name string, args ...string) (string, error) {
-	cmd := exec.Command(name, args...)
-	cmd.Stderr = os.Stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("%s %v: %w", name, args, err)
-	}
-	return strings.TrimRight(string(out), "\n"), nil
+func attr(name, key string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(blockDir, name, key))
+	return strings.TrimSpace(string(b)), err
 }
 
-func expect(want, name string, args ...string) error {
-	got, err := output(name, args...)
+func requireAttr(name, key, want string) error {
+	got, err := attr(name, key)
 	if err != nil {
 		return err
 	}
 	if got != want {
-		return fmt.Errorf("%s %v: expected %q, got %q", name, args, want, got)
+		return fmt.Errorf("%s: expected %s=%s, got %q", name, key, want, got)
+	}
+	return nil
+}
+
+// Linux reports sysfs sizes in 512-byte units regardless of logical sector size.
+func sectors(name string) (uint64, error) {
+	s, err := attr(name, "size")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseUint(s, 10, 64)
+}
+
+func deviceID(path string) (string, error) {
+	var st syscall.Stat_t
+	if err := syscall.Lstat(path, &st); err != nil {
+		return "", err
+	}
+	if st.Mode&syscall.S_IFMT != syscall.S_IFBLK {
+		return "", fmt.Errorf("%s is not a block device", path)
+	}
+	// Linux dev_t splits the minor number around the 12-bit major.
+	major := (st.Rdev >> 8) & 0xfff
+	minor := (st.Rdev & 0xff) | ((st.Rdev >> 12) & 0xfff00)
+	id := fmt.Sprintf("%d:%d", major, minor)
+	return id, requireAttr(filepath.Base(path), "dev", id)
+}
+
+func usbParent(name string) (string, error) {
+	dir, err := filepath.EvalSymlinks(filepath.Join(blockDir, name))
+	if err != nil {
+		return "", err
+	}
+	for ; dir != "/"; dir = filepath.Dir(dir) {
+		subsystem, err := os.Readlink(filepath.Join(dir, "subsystem"))
+		if err == nil && filepath.Base(subsystem) == "usb" {
+			if _, err := os.Stat(filepath.Join(dir, "idVendor")); err == nil {
+				return dir, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+func partitions(name string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(blockDir, name))
+	if err != nil {
+		return nil, err
+	}
+	var parts []string
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), name) {
+			continue
+		}
+		_, err := os.Stat(filepath.Join(blockDir, name, entry.Name(), "partition"))
+		if err == nil {
+			parts = append(parts, entry.Name())
+		} else if !os.IsNotExist(err) {
+			return nil, err
+		}
+	}
+	return parts, nil
+}
+
+func usage() (map[string]string, error) {
+	mounts, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		return nil, err
+	}
+	swaps, err := os.ReadFile("/proc/swaps")
+	if err != nil {
+		return nil, err
+	}
+	return parseUsage(string(mounts), string(swaps))
+}
+
+func parseUsage(mounts, swaps string) (map[string]string, error) {
+	used := make(map[string]string)
+	for _, line := range strings.Split(strings.TrimSpace(mounts), "\n") {
+		before, after, ok := strings.Cut(line, " - ")
+		fields, fs := strings.Fields(before), strings.Fields(after)
+		if !ok || len(fields) < 6 || len(fs) < 3 {
+			return nil, errors.New("invalid mountinfo")
+		}
+		used[fields[2]] = fields[4]
+		// Some filesystems (e.g. btrfs) use an anonymous device number.
+		used[fs[1]] = fields[4]
+	}
+	for _, line := range strings.Split(strings.TrimSpace(swaps), "\n")[1:] {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			return nil, errors.New("invalid swap entry")
+		}
+		used[fields[0]] = "[SWAP]"
+	}
+	return used, nil
+}
+
+func printDisks(names []string, used map[string]string) error {
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "PATH\tGiB\tUSB\tRM\tRO\tMODEL\tSERIAL\tMOUNT")
+	for _, name := range names {
+		if err := printDisk(w, name, used); err != nil {
+			return err
+		}
+	}
+	return w.Flush()
+}
+
+func printDisk(w *tabwriter.Writer, name string, used map[string]string) error {
+	usb, err := usbParent(name)
+	if err != nil {
+		return err
+	}
+	model, _ := attr(name, "device/model")
+	serial, _ := attr(name, "device/serial")
+	if usb != "" {
+		if b, err := os.ReadFile(filepath.Join(usb, "serial")); err == nil {
+			serial = strings.TrimSpace(string(b))
+		}
+	}
+	parts, err := partitions(name)
+	if err != nil {
+		return err
+	}
+	for _, dev := range append([]string{name}, parts...) {
+		size, err := sectors(dev)
+		if err != nil {
+			return err
+		}
+		id, err := attr(dev, "dev")
+		if err != nil {
+			return err
+		}
+		rm, _ := attr(name, "removable")
+		ro, _ := attr(dev, "ro")
+		mount := used[id]
+		if mount == "" {
+			mount = used["/dev/"+dev]
+		}
+		fmt.Fprintf(w, "/dev/%s\t%.2f\t%t\t%s\t%s\t%q\t%q\t%s\n", dev, float64(size)/(1<<21), usb != "", rm, ro, model, serial, mount)
+		model, serial = "", ""
 	}
 	return nil
 }
 
 func List() error {
-	return run("lsblk", "-o", "PATH,MODEL,SIZE,SERIAL,TRAN,RM,RO,MOUNTPOINTS")
+	used, err := usage()
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(blockDir)
+	if err != nil {
+		return err
+	}
+	var names []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if _, err := attr(name, "partition"); err == nil {
+			continue
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		size, err := sectors(name)
+		if err != nil {
+			return err
+		}
+		if size > 0 {
+			names = append(names, name)
+		}
+	}
+	return printDisks(names, used)
 }
-
-type disk struct {
-	path, identity string
-}
-
-var diskPath = regexp.MustCompile(`^/dev/sd[a-z]+$`)
-var diskID = regexp.MustCompile(`^[0-9]+:[0-9]+ [0-9]+$`)
 
 func identify(path string) (disk, error) {
-	info, err := os.Lstat(path)
-	if !diskPath.MatchString(path) || err != nil || info.Mode().Type() != os.ModeDevice {
-		return disk{}, errors.New("expected a whole /dev/sdX block device")
+	if !diskPath.MatchString(path) {
+		return disk{}, errors.New("expected a whole /dev/sdX USB disk")
 	}
-	id, err := output("lsblk", "-dnro", "MAJ:MIN,DISK-SEQ", path)
+	id, err := deviceID(path)
 	if err != nil {
 		return disk{}, err
 	}
-	if !diskID.MatchString(id) {
+	name := filepath.Base(path)
+	seq, err := attr(name, "diskseq")
+	if err != nil {
+		return disk{}, err
+	}
+	if n, err := strconv.ParseUint(seq, 10, 64); err != nil || n == 0 {
 		return disk{}, errors.New("cannot identify disk reliably")
 	}
-	d := disk{path, id}
+	d := disk{path, id, seq}
 	if err := d.check(); err != nil {
 		return disk{}, err
 	}
-	return d, run("lsblk", "-d", "-o", "PATH,MODEL,SIZE,SERIAL", path)
+	return d, printDisks([]string{name}, nil)
 }
 
 func (d disk) check() error {
-	if err := expect(d.identity, "lsblk", "-dnro", "MAJ:MIN,DISK-SEQ", d.path); err != nil {
-		return fmt.Errorf("drive changed: %w", err)
-	}
-	if err := expect("disk usb 1 0", "lsblk", "-dnro", "TYPE,TRAN,RM,RO", d.path); err != nil {
-		return fmt.Errorf("expected writable removable USB storage: %w", err)
-	}
-	size, err := output("lsblk", "-bdnro", "SIZE", d.path)
+	name := filepath.Base(d.path)
+	usb, err := usbParent(name)
 	if err != nil {
 		return err
 	}
-	bytes, err := strconv.ParseUint(size, 10, 64)
-	if err != nil || bytes < 1<<30 {
+	if usb == "" {
+		return errors.New("expected USB storage")
+	}
+	if err := requireAttr(name, "removable", "1"); err != nil {
+		return err
+	}
+	if err := requireAttr(name, "ro", "0"); err != nil {
+		return err
+	}
+	if err := requireAttr(name, "queue/logical_block_size", "512"); err != nil {
+		return err
+	}
+	size, err := sectors(name)
+	if err != nil {
+		return err
+	}
+	if size < 1<<21 {
 		return errors.New("minimum size: 1 GiB")
 	}
-	if err := expect("512", "blockdev", "--getss", d.path); err != nil {
-		return fmt.Errorf("BIOS boot requires 512-byte logical sectors: %w", err)
-	}
-	devices, err := output("lsblk", "-nrpo", "NAME,TYPE,MOUNTPOINTS", d.path)
+	parts, err := partitions(name)
 	if err != nil {
 		return err
 	}
-	for _, line := range strings.Split(devices, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) != 2 || (fields[1] != "disk" && fields[1] != "part") {
-			return fmt.Errorf("mounted or in use: %s", line)
+	used, err := usage()
+	if err != nil {
+		return err
+	}
+	for _, dev := range append([]string{name}, parts...) {
+		path := "/dev/" + dev
+		id, err := deviceID(path)
+		if err != nil {
+			return err
 		}
-		holders, err := os.ReadDir(filepath.Join("/sys/class/block", filepath.Base(fields[0]), "holders"))
+		if dev == name && id != d.id {
+			return errors.New("drive changed")
+		}
+		if used[id] != "" || used[path] != "" {
+			return fmt.Errorf("mounted or in use: %s", path)
+		}
+		holders, err := os.ReadDir(filepath.Join(blockDir, dev, "holders"))
 		if err != nil {
 			return err
 		}
 		if len(holders) != 0 {
-			return fmt.Errorf("active holders: %s", fields[0])
+			return fmt.Errorf("active holders: %s", path)
 		}
 	}
-	return nil
+	return requireAttr(name, "diskseq", d.sequence)
 }

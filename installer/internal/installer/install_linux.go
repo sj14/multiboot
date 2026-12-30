@@ -191,22 +191,22 @@ func (d disk) verifyLayout() error {
 	if err := run("sfdisk", "--verify", d.path); err != nil {
 		return err
 	}
-	bios, esp, data := d.path+"1", d.path+"2", d.path+"3"
-	names := strings.Join([]string{d.path, bios, esp, data}, "\n")
-	if err := expect(names, "lsblk", "-nrpo", "NAME", d.path); err != nil {
-		return err
-	}
-	start, err := os.ReadFile(filepath.Join("/sys/class/block", filepath.Base(bios), "start"))
+	esp, data := d.path+"2", d.path+"3"
+	name := filepath.Base(d.path)
+	parts, err := partitions(name)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(string(start)) != "2048" {
-		return errors.New("unexpected BIOS start sector")
+	if len(parts) != 3 || parts[0] != name+"1" || parts[1] != name+"2" || parts[2] != name+"3" {
+		return errors.New("expected BIOS, EFI and data partitions")
 	}
-	if err := expect("2097152", "blockdev", "--getsize64", bios); err != nil {
+	if err := requireAttr(name+"1", "start", "2048"); err != nil {
 		return err
 	}
-	if err := expect("268435456", "blockdev", "--getsize64", esp); err != nil {
+	if err := requireAttr(name+"1", "size", "4096"); err != nil {
+		return err
+	}
+	if err := requireAttr(name+"2", "size", "524288"); err != nil {
 		return err
 	}
 	for i, want := range []string{biosType, efiType, dataType} {

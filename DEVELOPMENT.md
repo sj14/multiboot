@@ -25,6 +25,8 @@ No firmware variables are changed. `nix run . --` also exposes the installer whe
 
 Build with `nix build .#go-installer -o result-go`. Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. It uses the existing disk utilities and boot files through a Nix wrapper. The default package and portable archive still use Bash.
 
+The Go installer reads Linux sysfs for device identity, USB ancestry, partition layout and sizes. It checks `/proc/self/mountinfo`, `/proc/swaps` and sysfs holders before writing. Run it in the host mount namespace so these checks can see host mounts.
+
 Run `nix build --no-link .#checks.x86_64-linux.go-installer` with KVM to exercise installation and updates on a virtual USB disk.
 
 ### Update from a checkout
