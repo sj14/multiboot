@@ -17,7 +17,7 @@
         grub-mkstandalone -O x86_64-efi --locales= --fonts=unicode --themes= \
           --modules='part_gpt fat exfat iso9660 loopback normal regexp linux serial configfile mbconfig udf mbwindows' \
           -o $out/BOOTX64.EFI boot/grub/grub.cfg=${./grub.cfg} \
-          windows.cfg=${./grub/windows.cfg} linux.cfg=${./grub/linux.cfg} \
+          windows.cfg=${./grub/windows.cfg} linux.cfg=${./grub/linux.cfg} debian.cfg=${./grub/debian.cfg} \
           multiboot.cpio=${initrds}/multiboot.cpio \
           wimboot.efi=${pkgs.wimboot}/share/wimboot/wimboot.x86_64.efi \
           mbsetup.exe=${windows}/mbsetup.exe winpeshl.ini=${windows}/winpeshl.ini
@@ -31,7 +31,6 @@
         util-linux
         gptfdisk
         dosfstools
-        e2fsprogs
         exfatprogs
         mtools
       ];
@@ -57,7 +56,6 @@
           cp -r ${grub.src} sources/grub
           cp -r ${pkgs.wimboot.src} sources/wimboot
           cp -r ${pkgs.exfat.src} sources/exfat
-          cp ${pkgs.pkgsStatic.e2fsprogs.src} sources/e2fsprogs.tar.xz
           cp ${pkgs.musl.src} sources/musl.tar.gz
           tar --sort=name --mtime=@1 --owner=0 --group=0 -czf "$out/upstream-sources.tar.gz" sources
         '';

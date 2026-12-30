@@ -4,21 +4,13 @@ fail() {
     exit 1
 }
 
-usage='Usage: multiboot install /dev/sdX [exfat|ext4] OR multiboot update /dev/sdX'
+usage='Usage: multiboot install /dev/sdX OR multiboot update /dev/sdX'
 case ${1:-} in
-    install) [[ $# == 2 || $# == 3 ]] || fail "$usage" ;;
+    install) [[ $# == 2 || ( $# == 3 && $3 == exfat ) ]] || fail "$usage" ;;
     update) [[ $# == 2 ]] || fail "$usage" ;;
     *) fail "$usage" ;;
 esac
-fs=${3-exfat}
-[[ $fs == ext4 || $fs == exfat ]] || fail "$usage"
-partition_type() {
-    case $1 in
-        ext4) echo 0fc63daf-8483-4772-8e79-3d69d8477de4 ;;
-        exfat) echo ebd0a0a2-b9e5-4433-87c0-68b6b72699c7 ;;
-        *) fail 'Unsupported data filesystem.' ;;
-    esac
-}
+data_type=ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
 [[ $EUID == 0 ]] || fail 'Run as root.'
 [[ -f $EFI && -r $EFI && -s $EFI ]] || fail 'Missing or unreadable BOOTX64.EFI.'
 for file in mbr.bin core.img BIOS.TAR; do
@@ -58,24 +50,17 @@ if [[ $1 == install ]]; then
 label: gpt
 start=2048, size=2MiB, type=21686148-6449-6e6f-744e-656564454649, name=MultibootBIOS
 size=256MiB, type=U, name=MultibootEFI
-type=$(partition_type "$fs"), name=MultibootData
+type=$data_type, name=MultibootData
 LAYOUT
     udevadm settle
     check_disk
     mkfs.vfat -F 32 -n MULTIBOOT "$esp"
     check_disk
-    if [[ $fs == ext4 ]]; then
-        mkfs.ext4 -m 0 -L MBDATA "$data"
-    else
-        mkfs.exfat -L MBDATA "$data"
-    fi
+    mkfs.exfat -L MBDATA "$data"
     dir=$(mktemp -d)
     trap 'mountpoint -q "$dir" && umount "$dir"; rmdir "$dir"' EXIT
-    mount -t "$fs" -o nodev,nosuid,noexec "$data" "$dir"
+    mount -t exfat -o nodev,nosuid,noexec "$data" "$dir"
     mkdir "$dir/isos"
-    if [[ $fs == ext4 ]]; then
-        chmod 1777 "$dir" "$dir/isos"
-    fi
     umount "$dir"
     check_disk
     mmd -i "$esp" ::EFI ::EFI/BOOT
@@ -96,9 +81,8 @@ check_type() {
 check_type 1 21686148-6449-6e6f-744e-656564454649
 check_type 2 c12a7328-f81f-11d2-ba4b-00a0c93ec93b
 [[ $(blkid -p -s TYPE -o value "$esp") == vfat && $(blkid -p -s LABEL -o value "$esp") == MULTIBOOT ]] || fail 'Unexpected EFI filesystem.'
-fs=$(blkid -p -s TYPE -o value "$data")
-type_id=$(partition_type "$fs")
-check_type 3 "$type_id"
+[[ $(blkid -p -s TYPE -o value "$data") == exfat ]] || fail 'Expected exFAT data partition. Back up older drives before reinstalling.'
+check_type 3 "$data_type"
 [[ $(blkid -p -s LABEL -o value "$data") == MBDATA ]] || fail 'Unexpected data label.'
 boot=::EFI/BOOT/BOOTX64.EFI
 if [[ $1 == update ]]; then

@@ -16,17 +16,17 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 | Legacy BIOS | Linux only | Supported |
 | Other architectures | Unsupported | IA32, ARM64 and MIPS64EL UEFI |
 | Secure Boot | Unsupported | Supported on 32-bit and 64-bit x86 UEFI |
-| Partition layout | GPT with exFAT or ext4 data partition | MBR or GPT with exFAT by default and other filesystem options |
+| Partition layout | GPT with exFAT data partition | MBR or GPT with exFAT by default and other filesystem options |
 
 ### Why choose Multiboot?
 
 - **Boot files you can inspect and rebuild.** Multiboot keeps no precompiled boot loaders in this repository. You can build GRUB, wimboot and the Multiboot helpers from source using [pinned dependencies](flake.lock).
 - **Byte-for-byte checks.** Two [CI jobs](.github/workflows/check.yml) build the UEFI and BIOS boot files and compare them byte for byte. This check covers the boot files, not the entire installer archive.
-- **Updates that preserve your files.** The updater checks the drive layout before writing. [Automated tests](tests/installer.nix) verify that the entire data partition stays byte-for-byte identical after an update on both exFAT and ext4.
+- **Updates that preserve your files.** The updater checks the drive layout before writing. [Automated tests](tests/installer.nix) verify that the entire data partition stays byte-for-byte identical after an update.
 
 ## Prepare a drive without Nix
 
-Use an x86-64 Linux host with `/bin/sh`, running udev and kernel support for exFAT or ext4. The archive includes Bash, the disk utilities, their libraries and both boot loaders. No package installation or network connection is needed after downloading.
+Use an x86-64 Linux host with `/bin/sh`, running udev and kernel support for exFAT. The archive includes Bash, the disk utilities, their libraries and both boot loaders. No package installation or network connection is needed after downloading.
 
 Download `multiboot-linux-x86_64.tar.gz` and `SHA256SUMS` from the same trusted [GitHub release](https://github.com/sj14/multiboot/releases). Use an empty, private directory on a filesystem that supports symlinks and execution. Avoid `:` and `;` in the path. Keep the extracted directory together and protected from other users: you will run its contents as root. Verify that the archive reports `OK` before extracting it. Checksums detect corruption; trust in the release depends on GitHub and the publisher.
 
@@ -47,9 +47,9 @@ For a previously prepared drive, skip to [Update](#update).
 ./bin/lsblk -o NAME,MODEL,SERIAL,SIZE,TRAN,RM,MOUNTPOINTS
 ```
 
-The default exFAT filesystem lets you manage ISOs from Linux, Windows and macOS. Changing filesystems later requires a backup and a fresh installation.
+The exFAT filesystem lets you manage ISOs from Linux, Windows and macOS.
 
-Replace `/dev/sdX` with the whole USB disk. Append `ext4` for a Linux-only drive. Verify the displayed identity before confirming. Keep the drive connected until the command finishes.
+Replace `/dev/sdX` with the whole USB disk. Verify the displayed identity before confirming. Keep the drive connected until the command finishes.
 
 ```sh
 sudo ./multiboot install /dev/sdX
@@ -67,11 +67,13 @@ GRUB scans the directory on each boot. Assisted boot makes the USB data partitio
 
 ## Windows 11 Setup (experimental)
 
-Use the default **exFAT** layout and choose the **UEFI** entry for the USB drive in the firmware boot menu. Windows PE cannot read the ext4 layout. Copy a trusted Windows x64 installation ISO into `/isos/` just like a Linux ISO. Select it from the menu and keep the drive connected. No separate extraction step or Microsoft files in this repository are required.
+Choose the **UEFI** entry for the USB drive in the firmware boot menu. Copy a trusted Windows x64 installation ISO into `/isos/` just like a Linux ISO. Select it from the menu and keep the drive connected. No separate extraction step or Microsoft files in this repository are required.
 
 The tested German Windows 11 image reached Setup, and DISM read the edition list from the mounted ISO. A complete installation, Secure Boot and physical hardware have not been tested. See [Windows boot details](COMPATIBILITY.md#windows-setup).
 
 ## Update
+
+**Older ext4 drives:** The updater refuses these drives. To migrate, back up all files and verify the backup before performing a fresh installation. Restore your files afterwards.
 
 Updating both boot loaders preserves your ISOs and the existing filesystem. Keep the drive connected and the computer powered on until the update finishes. An interrupted update can leave the drive unbootable.
 

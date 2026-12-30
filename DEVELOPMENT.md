@@ -2,7 +2,7 @@
 
 ## Prepare a drive with Nix
 
-Use an x86-64 Linux host with Nix flakes, udev and kernel support for the chosen filesystem. Build as an ordinary user from this checkout. The installer targets removable USB disks named `/dev/sdX`.
+Use an x86-64 Linux host with Nix flakes, udev and kernel support for exFAT. Build as an ordinary user from this checkout. The installer targets removable USB disks named `/dev/sdX`.
 
 **Installation destroys all partitions on the selected disk.** Back it up first. Disconnect unrelated removable disks, disable automount and unmount all partitions on the target. Use a normal host session, not a container or private mount namespace. Inspect the disk model, serial, size and mount points before proceeding.
 
@@ -11,7 +11,7 @@ nix build
 lsblk -o NAME,MODEL,SERIAL,SIZE,TRAN,RM,MOUNTPOINTS
 ```
 
-New drives use exFAT by default so files can be copied from Linux, Windows and macOS. For ext4, append `ext4` to the install command. Updates preserve the existing filesystem. Changing filesystems later requires backing up and reinstalling.
+New drives use exFAT so files can be copied from Linux, Windows and macOS. Updates require an existing exFAT data partition.
 
 Replace `/dev/sdX` with the whole USB disk. Check the displayed identity again before typing the requested confirmation. Keep the drive connected until the command finishes.
 
@@ -34,7 +34,7 @@ sudo ./result/bin/multiboot update /dev/sdX
 
 `nix build .#bios` builds GRUB for `i386-pc`. The [embedding script](grub/embed.py) sets the boot sector and contiguous core block list for the BIOS partition at LBA 2048. The core opens `BIOS.TAR` on the EFI partition for modules, the shared GRUB menu and the supplemental initramfs. The Windows module is EFI-only. The menu tests boot each image with SeaBIOS and OVMF. For a BIOS live test, prefix the Linux live test command below with `FIRMWARE=bios`.
 
-`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. Nix builds GRUB from source with the [Linux](grub/mbconfig.c) and [Windows](grub/mbwindows.c) modules. It embeds the pinned nixpkgs build of iPXE wimboot and a [WinPE launcher](windows/setup.c) cross-compiled with MinGW-w64. The EFI file embeds one supplemental CPIO archive built from [initrd](initrd) with musl, libexfat and libext2fs. Inspect it with `nix build .#initrds` and `cpio -it < result/multiboot.cpio`. The installer uses util-linux, systemd's udev tools, dosfstools, e2fsprogs, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
+`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. Nix builds GRUB from source with the [Linux](grub/mbconfig.c) and [Windows](grub/mbwindows.c) modules. It embeds the pinned nixpkgs build of iPXE wimboot and a [WinPE launcher](windows/setup.c) cross-compiled with MinGW-w64. The EFI file embeds one supplemental CPIO archive built from [initrd](initrd) with musl and libexfat. Inspect it with `nix build .#initrds` and `cpio -it < result/multiboot.cpio`. The installer uses util-linux, systemd's udev tools, dosfstools, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
 
 ```sh
 nix build .#efi
@@ -46,11 +46,11 @@ nix develop -c python3 tests/check.py
 nix flake check -L
 ```
 
-The rebuild asks Nix to compare outputs on this machine. Independent cross-host reproducibility remains to be verified. The menu test creates synthetic ISOs, executes their GRUB configurations and checks removal. Installer tests require KVM. The portable test extracts the archive into a chroot with no Nix store in a disposable VM and exercises both filesystems. The archive's `licenses/` directory contains installer dependency notices; their sources are in `sources/installer/` in `upstream-sources.tar.gz`.
+The rebuild asks Nix to compare outputs on this machine. Independent cross-host reproducibility remains to be verified. The menu test creates synthetic ISOs, executes their GRUB configurations and checks removal. Installer tests require KVM. The portable test extracts the archive into a chroot with no Nix store in a disposable VM and checks exFAT installation, updates and safe rejection of legacy drives. The archive's `licenses/` directory contains installer dependency notices; their sources are in `sources/installer/` in `upstream-sources.tar.gz`.
 
-For a live test, supply a verified ISO and allow space for three copies plus overhead. `nix develop -c tests/live.sh /absolute/path/image.iso` runs two fresh VMs in sequence, first ext4 and then exFAT, without internal disks or networking. To select a single layout set `DATA_FS=ext4` or `DATA_FS=exfat` before the command. Inspect `screen.ppm` and `guest.log` in the printed directory; timed key presses may need adjustment. Remove the scratch directory after review.
+For a live test, supply a verified ISO and allow space for three copies plus overhead. `nix develop -c tests/live.sh /absolute/path/image.iso` runs a fresh VM without internal disks or networking. Inspect `screen.ppm` and `guest.log` in the printed directory; timed key presses may need adjustment. Remove the scratch directory after review.
 
-For Debian 13 Netinst, run `nix develop -c tests/live.sh --debian-netinst /absolute/path/image.iso`. The test accepts the graphical installer's language, country and keyboard defaults. Check both screenshots for “Detect network hardware”. This means the installer passed media detection and loaded additional components. The VM has no Ethernet card.
+For Debian 13 Netinst, run `nix develop -c tests/live.sh --debian-netinst /absolute/path/image.iso`. The test accepts the graphical installer's language, country and keyboard defaults. Check the screenshot for “Detect network hardware”. This means the installer passed media detection and loaded additional components. The VM has no Ethernet card.
 
 To test a local Windows image, run `nix develop -c tests/live.sh --windows /absolute/path/windows.iso`. This uses a temporary exFAT image, 6 GiB guest RAM, no target disk and one Enter key press. Set `BOOT_SECONDS=180` before the command on slow hosts. Inspect `screen.ppm` for the setup screen; a successful QEMU exit alone does not establish a successful boot.
 

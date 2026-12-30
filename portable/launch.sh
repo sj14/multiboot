@@ -9,7 +9,6 @@ if [ "$name" = multiboot ]; then
     esac
     export PATH="$root/bin" LC_ALL=C EFI="$root/BOOTX64.EFI"
     export BIOS="$root/bios"
-    export MKE2FS_CONFIG="$root/mke2fs.conf"
     export GCONV_PATH="$root/lib/gconv"
     name=bash
     set -- -euo pipefail "$root/installer.sh" "$@"

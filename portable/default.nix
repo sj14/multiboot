@@ -4,7 +4,7 @@ let
   bash = pkgs.bashNonInteractive;
   components = with pkgs; [
     bashNonInteractive coreutils diffutils util-linux systemdMinimal exfatprogs
-    e2fsprogs dosfstools mtools acl attr bzip2 glibc gmp libarchive libxml2
+    dosfstools mtools acl attr bzip2 glibc gmp libarchive libxml2
     ncurses openssl xz zlib zstd
   ];
   sources = pkgs.runCommand "installer-sources" { } ''
@@ -42,7 +42,6 @@ in {
     cp ${../installer.sh} installer.sh
     cp ${efi}/BOOTX64.EFI .
     cp -r ${bios} bios
-    cp ${pkgs.e2fsprogs.out}/etc/mke2fs.conf .
     cp ${../README.md} README.md
     cp ${../LICENSE} LICENSE
     cp -r ${sources}/licenses .

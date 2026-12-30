@@ -4,22 +4,22 @@ Tests use QEMU x86-64, a single emulated USB drive, no network and no internal d
 
 ## UEFI (OVMF)
 
-The table records UEFI tests. Debian Live was retested on both filesystems with the three-partition drive.
+The table records UEFI tests. Debian Live was retested on exFAT with the three-partition drive.
 
-| Image | ext4 | exFAT | Boot method |
-| --- | --- | --- | --- |
-| Ubuntu 26.04.1 LTS Live Server amd64 | Installer language selection | Installer language selection | Assisted, `/boot/grub/grub.cfg` |
-| Ubuntu 24.04.5 LTS Live Server amd64 | Installer language selection | Installer language selection | Assisted, `/boot/grub/grub.cfg` |
-| Debian Live 13.8.0 Standard amd64 | Live shell | Live shell | Assisted, `/boot/grub/grub.cfg` |
-| Debian 13.8.0 Netinst amd64 | Network hardware detection | Network hardware detection | Assisted, graphical installer |
-| Arch Linux 2026.12.01 x86_64 | Live root shell | Live root shell | Native, `/boot/grub/loopback.cfg` |
-| NixOS Minimal 27.05pre1153835.c4761e97a7a1 | Live shell | Live shell | Assisted, `/EFI/BOOT/grub.cfg` |
+| Image | exFAT | Boot method |
+| --- | --- | --- |
+| Ubuntu 26.04.1 LTS Live Server amd64 | Installer language selection | Assisted, `/boot/grub/grub.cfg` |
+| Ubuntu 24.04.5 LTS Live Server amd64 | Installer language selection | Assisted, `/boot/grub/grub.cfg` |
+| Debian Live 13.8.0 Standard amd64 | Live shell | Assisted, `/boot/grub/grub.cfg` |
+| Debian 13.8.0 Netinst amd64 | Network hardware detection | Assisted, graphical installer |
+| Arch Linux 2026.12.01 x86_64 | Live root shell | Native, `/boot/grub/loopback.cfg` |
+| NixOS Minimal 27.05pre1153835.c4761e97a7a1 | Live shell | Assisted, `/EFI/BOOT/grub.cfg` |
 
 ## Legacy BIOS (SeaBIOS)
 
-Debian Live 13.8.0 Standard amd64 reached the live shell on both ext4 and exFAT with the same assisted boot method as UEFI. Debian's GRUB configuration requests the EFI-only `efi_gop` and `efi_uga` modules even in BIOS mode. Their missing-module messages did not prevent booting.
+Debian Live 13.8.0 Standard amd64 reached the live shell on exFAT with the same assisted boot method as UEFI. Debian's GRUB configuration requests the EFI-only `efi_gop` and `efi_uga` modules even in BIOS mode. Their missing-module messages did not prevent booting.
 
-Arch Linux 2026.12.01 x86_64 reached its live root shell on both ext4 and exFAT using native loopback boot.
+Arch Linux 2026.12.01 x86_64 reached its live root shell on exFAT using native loopback boot.
 
 Ubuntu Server and NixOS have not been verified under BIOS. The BIOS path requires a PC capable of booting GPT USB media and an x86-64 CPU for the supplied initramfs. Windows Setup is available only through UEFI.
 
@@ -39,7 +39,7 @@ fc9822eea307a45ad3ff0ab4649c977658710c681cadbf2ae5efef4347c67394  debian-live-13
 Tested `Windows11_Client_x64_de-de_26300_9457.iso` on exFAT with 6 GiB of guest RAM. The local SHA-256 was `193bbde65ec84e298a1c798959489c8375ed501cf973c6d37fa52bb22ee8d43b`. This identifies the test input; it does not authenticate its publisher.
 
 - QEMU reached the German Windows 11 language selection. In WinPE, `dism /english /get-wiminfo /wimfile:D:\sources\install.wim` listed the images through index 10 and completed successfully. Drive letters vary. No target disk was attached and no installation was performed.
-- GRUB reads the ISO's UDF filesystem and detects `sources/boot.wim` and `efi/microsoft/boot/bcd`. It requires an x64 EFI loader, `boot/boot.sdi`, `setup.exe` and either `sources/install.wim` or `sources/install.esd`. ESD and other Windows versions remain untested. Split WIMs, standalone PE images and ext4 data partitions are unsupported.
+- GRUB reads the ISO's UDF filesystem and detects `sources/boot.wim` and `efi/microsoft/boot/bcd`. It requires an x64 EFI loader, `boot/boot.sdi`, `setup.exe` and either `sources/install.wim` or `sources/install.esd`. ESD and other Windows versions remain untested. Split WIMs and standalone PE images are unsupported.
 - The [GRUB module](grub/mbwindows.c) stages the EFI boot files and `boot.wim` in memory. It exposes a flat, read-only view implementing the file operations used by [wimboot](https://ipxe.org/wimboot) 2.9.0. Recheck this interface when upgrading wimboot. No `install.wim` copy is needed in RAM.
 - wimboot adds the launch configuration, source PARTUUID and ISO path, and [helper](windows/setup.c) to the in-memory WinPE environment. After `wpeinit`, the helper locates the selected GPT partition, mounts the ISO read-only with Windows Virtual Disk APIs, matches the resulting CD device to its drive letter, checks for installation media and launches Setup. The original ISO is unchanged. The USB data partition itself can still be writable in Windows.
 
@@ -55,15 +55,19 @@ Tested `Windows11_Client_x64_de-de_26300_9457.iso` on exFAT with 6 GiB of guest 
 
 The ISO's menu chooses the kernel, initrd files and boot parameters. GRUB resolves built-in commands before script functions, so the [mbconfig module](grub/mbconfig.c) temporarily registers higher-priority `linux` and `initrd` commands while the menu runs. It delegates to the original commands, adding `rdinit=/multiboot/init`, the data partition UUID, the ISO path, `live-media=/dev/mapper/multiboot` and one CPIO archive after the original initrds. It removes the temporary commands on return.
 
-The [bootstrap process](initrd/init.c) starts a worker and immediately executes the original `/init` as PID 1. This lets the distribution load its own drivers and start device discovery. The [worker](initrd/setup.sh) waits for the selected partition by PARTUUID, makes it read-only and exposes the ISO as a block device. The [ext4](initrd/ext4.c) and [exFAT](initrd/exfat.c) helpers translate file extents into read-only Device Mapper ranges. Holes on ext4 use a sparse zero-filled loop device. If Device Mapper is unavailable, the worker can try mounting the data filesystem and creating a loop device; this fallback has not been validated in a live boot.
+The [bootstrap process](initrd/init.c) starts a worker and immediately executes the original `/init` as PID 1. This lets the distribution load its own drivers and start device discovery. The [worker](initrd/setup.sh) waits for the selected partition by PARTUUID, makes it read-only and exposes the ISO as a block device. The [exFAT helper](initrd/exfat.c) translates file extents into read-only Device Mapper ranges. If Device Mapper is unavailable, the worker can try mounting the data filesystem and creating a loop device; this fallback has not been validated in a live boot.
 
-Debian Netinst needs access to `/cdrom` before it can load more installer components. GRUB adds the ISO's own `md-modules`, `loop-modules`, `dmsetup` and `libdevmapper` installer packages to the initramfs. The worker loads modules for the running kernel and mounts the mapped ISO read-only at `/cdrom`. This depends on the Debian amd64 package paths and XZ compression used by the tested image.
+Debian Netinst needs access to `/cdrom` before it can load more installer components. GRUB adds the ISO's own `md-modules`, `dmsetup` and `libdevmapper` installer packages to the initramfs. The worker loads the Device Mapper module for the running kernel and mounts the mapped ISO read-only at `/cdrom`. This depends on the Debian amd64 package paths and XZ compression used by the tested image.
+
+## Diagnosing assisted boot
+
+The worker prints progress and the failed step to the console. In an early shell, run `cat /run/multiboot.log` to see the commands' error messages. The log lives in RAM and may disappear when the installer switches roots. For a shell trace, edit the ISO's GRUB entry with **e**, add `mb.debug` to the `linux` line before `---`, and boot with **Ctrl+X**. Native boot skips the worker.
 
 ## Limits
 
 - Assisted mode targets GRUB menus using `linux` and `initrd`. Other loaders, an existing `rdinit=`, unusual paths or missing initrd tools can prevent a boot. Native mode depends on the ISO's own support.
 - The worker needs `/bin/sh`, device discovery via `/dev/disk/by-partuuid`, early userspace tools including `blkid` and `blockdev`, and usually `dmsetup` with kernel Device Mapper support. The ISO must keep searching for its live media long enough for the mapping to appear.
 - Verify the ISO before copying. Use cleanly unmounted media, avoid duplicate partition UUIDs and keep the drive connected and read-only during assisted boot.
-- Both tested Ubuntu Server menus emit a `grub_platform` command error from the ISO's own configuration. Both reached the installer language selection on both filesystems.
+- Both tested Ubuntu Server menus emit a `grub_platform` command error from the ISO's own configuration. Both reached the installer language selection on exFAT.
 
-Synthetic tests check menu selection, Esc, addition, replacement, removal, unsupported images, and byte-for-byte reconstruction of fragmented exFAT and sparse ext4 files. Live boots are checked separately.
+Synthetic tests check menu selection, Esc, addition, replacement, removal, unsupported images, and byte-for-byte reconstruction of fragmented exFAT files. Live boots are checked separately.

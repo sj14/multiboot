@@ -1,70 +1,76 @@
 #!/bin/sh
-set -eu
-set -f
+set -efu
 export PATH=/usr/bin:/usr/sbin:/bin:/sbin
+
+log() {
+    echo "Multiboot: $*" >&2
+    echo "Multiboot: $*" >/dev/console
+}
+
+stage="initialize boot log"
+trap 'status=$?; if [ "$status" -ne 0 ]; then log "Failed to $stage (exit $status)"; fi' EXIT
+mkdir -p /run
+exec >>/run/multiboot.log 2>&1
+stage="read boot parameters"
+part=
+iso=
 read -r cmdline < /proc/cmdline
 for arg in $cmdline; do
     case $arg in
         mb.part=*) part=${arg#mb.part=} ;;
         mb.iso=*) iso=${arg#mb.iso=} ;;
+        mb.debug) set -x ;;
     esac
 done
 case $part in ''|*[!0-9a-fA-F-]*) exit 1 ;; esac
 case $iso in /isos/*.iso) ;; *) exit 1 ;; esac
 case ${iso#/isos/} in *[!a-zA-Z0-9._+-]*) exit 1 ;; esac
+log "Assisted boot: $iso"
+
 link=/dev/disk/by-partuuid/$(echo "$part" | tr A-F a-f)
+stage="find $link within 30 seconds"
 tries=0
 while [ ! -b "$link" ]; do
+    [ "$tries" -lt 30 ] || exit 1
     tries=$((tries+1))
-    [ "$tries" -le 30 ] || exit 1
     sleep 1
 done
+stage="resolve $link"
 device=$(readlink -f "$link")
+stage="verify exFAT on $device"
 fs=$(blkid -p -s TYPE -o value "$device")
-echo "Multiboot: $device $fs $iso" >/dev/console
-case $fs in ext4|exfat) ;; *) exit 1 ;; esac
+[ "$fs" = exfat ] || exit 1
+stage="make $device read-only"
 blockdev --setro "$device"
+log "Data partition: $device ($fs, read-only)"
+
 if [ -f /multiboot/md.udeb ]; then
-    # Keep the installer's package database and system libraries untouched.
-    cd /multiboot
-    for package in md loop dm lib; do
-        ar p "$package.udeb" data.tar.xz | unxz | tar -xf -
-    done
-    drivers=lib/modules/$(uname -r)/kernel/drivers
-    unxz "$drivers/md/dm-mod.ko.xz"
-    insmod "$drivers/md/dm-mod.ko"
-    if [ "$fs" = ext4 ]; then
-        unxz "$drivers/block/loop.ko.xz"
-        insmod "$drivers/block/loop.ko"
-    fi
-    export LD_LIBRARY_PATH=/multiboot/usr/lib/x86_64-linux-gnu
-    PATH=/multiboot:/multiboot/usr/sbin:$PATH
-    cd /
+    stage="prepare Debian Installer"
+    . /multiboot/debian.sh
+    prepare_media
+    log "Debian Device Mapper module loaded"
 fi
-if ! modprobe dm_mod 2>/dev/null && [ ! -e /dev/mapper/control ]; then
+
+if modprobe dm_mod 2>/dev/null || [ -e /dev/mapper/control ]; then
+    stage="read ISO extents"
+    /multiboot/exfat "$device" "$iso" > /run/multiboot.table
+    stage="create read-only Device Mapper mapping"
+    dmsetup create multiboot --readonly < /run/multiboot.table
+else
+    log "Device Mapper unavailable; trying loop device"
+    stage="load loop module"
     modprobe loop
+    stage="mount $device read-only"
     mkdir -p /run/multiboot
-    mount -t "$fs" -o ro,nodev,nosuid,noexec "$device" /run/multiboot
+    mount -t exfat -o ro,nodev,nosuid,noexec "$device" /run/multiboot
+    stage="attach ISO to loop device"
     loop=$(losetup --read-only --find --show "/run/multiboot$iso")
     mkdir -p /dev/mapper
     ln -s "$loop" /dev/mapper/multiboot
-else
-    set -- "$device" "$iso"
-    if [ "$fs" = ext4 ]; then
-        # A sparse tmpfs file supplies zero sectors without requiring dm-zero.
-        [ -d /sys/module/loop ] || modprobe loop
-        sectors=$(blockdev --getsz "$device")
-        dd if=/dev/zero of=/run/multiboot.zeros bs=512 count=1 seek="$((sectors - 1))"
-        zeros=$(losetup --read-only --find --show /run/multiboot.zeros)
-        [ "$(blockdev --getsz "$zeros")" = "$sectors" ] || exit 1
-        set -- "$@" "$zeros"
-    fi
-    /multiboot/"$fs" "$@" > /run/multiboot.table
-    dmsetup create multiboot --readonly < /run/multiboot.table
 fi
+stage="verify ISO mapping at /dev/mapper/multiboot"
+[ -b /dev/mapper/multiboot ] || exit 1
+log "ISO mapped at /dev/mapper/multiboot"
 if [ -f /multiboot/md.udeb ]; then
-    mkdir -p /cdrom
-    # cdrom-detect accepts an existing mount but does not scan mapper devices.
-    mount -t iso9660 -o ro /dev/mapper/multiboot /cdrom
-    echo "Multiboot: mounted Debian installation media" >/dev/console
+    mount_media
 fi

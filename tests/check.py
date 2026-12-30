@@ -6,7 +6,6 @@ import time
 import os
 import re
 import selectors
-import shutil
 
 scripts = Path(__file__).resolve().parent
 images = ('first.iso', 'second.iso', 'unknown.iso', 'windows.iso')
@@ -71,17 +70,13 @@ def run(*args):
     sp.run(args, check=True)
 
 
-def check(filesystem):
-    os.environ["DATA_FS"] = filesystem
+def check():
     run('truncate', '-s', '1G', 'data.img')
-    if filesystem == 'exfat':
-        run('mkfs.exfat', 'data.img')
-    else:
-        Path('data/isos').mkdir(parents=True)
+    run('mkfs.exfat', 'data.img')
     cfg = Path('tree/boot/grub/loopback.cfg')
     cfg.parent.mkdir(parents=True)
     for name in (*images, None):
-        print(f'Boot test: {filesystem}, {name or "empty directory"}', flush=True)
+        print(f'Boot test: {name or "empty directory"}', flush=True)
         files = []
         marker = None
         if name:
@@ -90,8 +85,7 @@ def check(filesystem):
                     file = Path('tree') / path
                     file.parent.mkdir(parents=True, exist_ok=True)
                     file.touch()
-                marker = ('Windows installation image missing' if filesystem == 'exfat'
-                          else 'Windows Setup requires an exFAT data partition')
+                marker = 'Windows installation image missing'
             elif name == 'unknown.iso':
                 cfg.unlink()
                 marker = 'Unsupported ISO'
@@ -104,14 +98,7 @@ def check(filesystem):
             run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', name, 'tree')
             menu.unlink(missing_ok=True)
             files.append(name)
-        if filesystem == 'exfat':
-            run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', *files)
-        else:
-            if name:
-                shutil.copyfile(name, Path('data/isos') / name)
-            run('mkfs.ext4', '-q', '-F', '-d', 'data', 'data.img')
-            if name:
-                (Path('data/isos') / name).unlink()
+        run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', *files)
         run(scripts / 'image.sh')
         for firmware in ('bios', 'uefi'):
             print(f'Firmware: {firmware}', flush=True)
@@ -127,8 +114,7 @@ def check(filesystem):
         Path('esp.img').unlink()
 
 
-for filesystem in ('ext4', 'exfat'):
-    with tempfile.TemporaryDirectory() as work:
-        os.chdir(work)
-        check(filesystem)
-        os.chdir(scripts)
+with tempfile.TemporaryDirectory() as work:
+    os.chdir(work)
+    check()
+    os.chdir(scripts)
