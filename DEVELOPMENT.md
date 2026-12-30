@@ -54,9 +54,14 @@ To test a local Windows image, run `nix develop -c tests/live.sh --windows /abso
 
 ## Release process
 
-Before pushing a tag, review the test results and limitations, update [COMPATIBILITY.md](COMPATIBILITY.md), check the [download instructions](README.md#prepare-a-drive-without-nix) and prepare `releases/vX.Y.Z.md`. Check dependency versions and licenses against `flake.lock`.
+Before tagging, review the test results and limitations, update [COMPATIBILITY.md](COMPATIBILITY.md), check the [download instructions](README.md#prepare-a-drive-without-nix) and verify dependency versions and licenses against `flake.lock`. Choose an unused `vX.Y.Z` version and a commit containing the [release workflow](.github/workflows/check.yml).
 
-Pushing a `vX.Y.Z` tag triggers the [release workflow](.github/workflows/check.yml). After the checks pass, CI automatically publishes the tested EFI file, portable Linux installer, dependency sources and `SHA256SUMS` with the release notes. Verify the published downloads using the README instructions.
+Choose one of these release methods:
+
+- **GitHub web UI:** Open **Releases → Draft a new release**, create the tag on the desired commit, enter the title and notes, then click **Publish release**. The release is public immediately. CI attaches the files after the checks pass, keeping your title and notes.
+- **Tag only:** Optionally include `releases/vX.Y.Z.md` in the commit. Push the tag to GitHub. After the checks pass, CI creates a public release using that file or GitHub-generated notes.
+
+Check the **Build and boot** run in Actions. The release job uploads `BOOTX64.EFI`, `multiboot-linux-x86_64.tar.gz`, `upstream-sources.tar.gz` and `SHA256SUMS`. Rerunning the job replaces files with the same names. Verify the downloads using the README instructions.
 
 ## Licensing and sources
 

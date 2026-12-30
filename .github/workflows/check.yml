@@ -2,6 +2,8 @@ name: Build and boot
 on:
   push:
   pull_request:
+  release:
+    types: [published]
 permissions:
   contents: read
 jobs:
@@ -67,7 +69,8 @@ jobs:
           if-no-files-found: error
   release:
     needs: check
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: (github.event_name == 'push' || github.event_name == 'release') && startsWith(github.ref, 'refs/tags/v')
+    concurrency: publish-${{ github.ref }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -90,7 +93,15 @@ jobs:
           sha256sum --check SHA256SUMS
           cp ../result/upstream-sources.tar.gz .
           sha256sum upstream-sources.tar.gz >> SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "Multiboot $GITHUB_REF_NAME" \
-            --notes-file "../releases/$GITHUB_REF_NAME.md" \
-            BOOTX64.EFI multiboot-linux-x86_64.tar.gz SHA256SUMS upstream-sources.tar.gz
+          tag=$GITHUB_REF_NAME
+          assets=(BOOTX64.EFI multiboot-linux-x86_64.tar.gz SHA256SUMS upstream-sources.tar.gz)
+          if gh release view "$tag" >/dev/null; then
+            gh release upload "$tag" "${assets[@]}" --clobber
+          else
+            notes=(--generate-notes)
+            if [[ -f "../releases/$tag.md" ]]; then
+              notes=(--notes-file "../releases/$tag.md")
+            fi
+            gh release create "$tag" --verify-tag --title "Multiboot $tag" \
+              "${notes[@]}" "${assets[@]}"
+          fi
