@@ -17,7 +17,7 @@ jobs:
           nix build .#bios -o result-bios
           mkdir reference
           cp result/BOOTX64.EFI result-bios/{mbr.bin,core.img,BIOS.TAR} reference/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: reference
           path: reference/
@@ -37,7 +37,7 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           nix develop -c env ACCEL=kvm python3 -Wignore::SyntaxWarning tests/extents.py
           nix develop -c env ACCEL=kvm python3 tests/check.py
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: reference
           path: reference
@@ -63,7 +63,7 @@ jobs:
             tar -xOzf multiboot-linux-x86_64.tar.gz "multiboot-linux-x86_64/bios/$file" | cmp - "../result-bios/$file"
           done
           sha256sum multiboot-linux-x86_64.tar.gz > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: multiboot-release
           path: release/
@@ -81,7 +81,7 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@v31
       - run: nix build .#sources
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: multiboot-release
           path: release
