@@ -4,6 +4,20 @@ Boot Linux ISOs on x86-64 computers with UEFI or legacy BIOS using the same USB 
 
 Use a removable USB drive of at least 1 GiB with 512-byte logical sectors. The installer creates three GPT partitions and uses the remaining space after the two boot partitions for `MBDATA`. Older two-partition prototypes require a backup and a fresh installation. Secure Boot and 32-bit-only CPUs are unsupported. Some older BIOS implementations cannot boot GPT USB drives.
 
+## Multiboot and Ventoy compared
+
+Both tools let you copy ISOs to a prepared drive and choose one at boot. Multiboot looks only in `/isos/`, so you can keep other ISOs elsewhere on the drive without adding them to the boot menu. [Ventoy](https://www.ventoy.net/en/index.html) scans all folders by default and lets you configure where it looks.
+
+| Feature | Multiboot | Ventoy |
+| --- | --- | --- |
+| [Drive preparation](https://www.ventoy.net/en/doc_start.html) | x86-64 Linux command line | Windows or Linux, graphical or command line |
+| Bootable files | Linux ISOs and experimental Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
+| UEFI (x86-64) | Linux and Windows 11 Setup | Supported |
+| Legacy BIOS | Linux only | Supported |
+| Other architectures | Unsupported | IA32, ARM64 and MIPS64EL UEFI |
+| Secure Boot | Unsupported | Supported on 32-bit and 64-bit x86 UEFI |
+| Partition layout | GPT with exFAT or ext4 data partition | MBR or GPT with exFAT by default and other filesystem options |
+
 ## Prepare a drive without Nix
 
 Use an x86-64 Linux host with `/bin/sh`, running udev and kernel support for exFAT or ext4. The archive includes Bash, the disk utilities, their libraries and both boot loaders. No package installation or network connection is needed after downloading.
