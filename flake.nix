@@ -55,7 +55,6 @@
           cp -r ${portable.sources}/sources sources/installer
           cp -r ${grub.src} sources/grub
           cp -r ${pkgs.wimboot.src} sources/wimboot
-          cp -r ${pkgs.exfat.src} sources/exfat
           cp ${pkgs.musl.src} sources/musl.tar.gz
           tar --sort=name --mtime=@1 --owner=0 --group=0 -czf "$out/upstream-sources.tar.gz" sources
         '';
@@ -83,7 +82,6 @@
         OVMF = "${pkgs.OVMF.fd}/FV";
         EFI = "${efi}/BOOTX64.EFI";
         BIOS = "${bios}";
-        INITRDS = "${initrds}";
       };
     };
 }

@@ -1,12 +1,15 @@
 { pkgs, package ? pkgs.grub2_efi }:
 package.overrideAttrs (old: {
   postPatch = old.postPatch + ''
+    patch -p1 < ${./extents.patch}
     cp ${./mbconfig.c} grub-core/commands/mbconfig.c
+    cp ${./mbmap.c} grub-core/commands/mbmap.c
     cp ${./mbwindows.c} grub-core/commands/mbwindows.c
     cat >> grub-core/Makefile.core.def <<'MODULE'
     module = {
       name = mbconfig;
       common = commands/mbconfig.c;
+      common = commands/mbmap.c;
       enable = x86_64_efi;
       enable = i386_pc;
     };

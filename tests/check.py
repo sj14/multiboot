@@ -20,10 +20,10 @@ def boot(expected, marker, escape=False):
     # OVMF occasionally fails to enumerate the emulated USB drive. Retry
     # the identical disk once, only for this specific pre-GRUB error.
     try:
-        boot_once(expected, marker, escape)
+        return boot_once(expected, marker, escape)
     except FirmwareLoadError as error:
         print(f'{error}; retrying with fresh firmware state', flush=True)
-        boot_once(expected, marker, escape)
+        return boot_once(expected, marker, escape)
 
 
 def boot_once(expected, marker, escape):
@@ -56,7 +56,7 @@ def boot_once(expected, marker, escape):
                         escaped = True
                     if not marker or marker.encode() in log:
                         assert escaped == escape
-                        return
+                        return log
                     if not sent and b'Return to firmware' in log:
                         vm.stdin.write(b'\r')
                         vm.stdin.flush()

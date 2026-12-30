@@ -1,55 +1,88 @@
-"""Check the initrd's dm-linear tables against file contents without root."""
+"""Reconstruct an ISO from the actual GRUB mapping on a virtual USB drive."""
 import os
 from pathlib import Path
-import subprocess as sp
+import re
+import sys
 import tempfile
 
 from FATtools import Volume
+from check import boot, run, scripts
 
 
-def run(*args):
-    sp.run(args, check=True, stdout=sp.DEVNULL)
-
-
-def verify(expected):
-    image = Path('exfat.img')
-    args = ['multiboot/exfat', image, '/isos/test.iso']
-    table = sp.check_output(args, text=True).splitlines()
-    assert len(table) >= 2, 'expected multiple file extents'
-    result = bytearray()
-    with image.open('rb') as disk:
-        for line in table:
-            logical, count, target, device, physical = line.split()
-            assert int(logical) * 512 == len(result) and target == 'linear'
-            length = int(count) * 512
-            assert device == str(image)
-            disk.seek(int(physical) * 512)
-            result.extend(disk.read(length))
-    assert result == expected
-    args[2] = '/isos/missing.iso'
-    assert sp.run(args).returncode != 0
-
-
-def fragmented_exfat(first, last):
-    run('truncate', '-s', '64M', 'exfat.img')
-    run('mkfs.exfat', 'exfat.img')
-    volume = Volume.vopen('exfat.img', 'r+b')
+def make_image(expected, layout):
+    run('truncate', '-s', '5G' if layout == 'large' else '64M', 'data.img')
+    run('mkfs.exfat', 'data.img')
+    volume = Volume.vopen('data.img', 'r+b')
     directory = volume.mkdir('isos')
-    test = directory.create('test.iso')
-    test.write(first)
-    filler = directory.create('filler')
-    filler.write(bytes(65536))
-    filler.close()
-    test.write(last)
+    test = directory.create('second.iso')
+    if layout == 'large':
+        test.write(expected)
+        test.ftruncate(1 << 32)
+    else:
+        test.write(expected[:65536])
+    if layout in ('fragmented', 'large'):
+        filler = directory.create('filler')
+        filler.write(bytes(65536))
+        filler.close()
+    test.write(expected[-2048:] if layout == 'large' else expected[65536:])
     test.close()
+    if layout == 'incomplete':
+        entry = directory.find('second.iso')
+        entry.u64ValidDataLength -= 512
+        directory.stream.seek(entry._pos)
+        directory.stream.write(entry.pack())
     volume.flush()
     Volume.vclose(volume)
+    if layout == 'dirty':
+        with open('data.img', 'r+b') as disk:
+            disk.seek(106)  # exFAT VolumeFlags, excluded from the boot checksum
+            disk.write(b'\x02')
+    run(scripts / 'image.sh')
+
+
+def verify(expected, firmware, layout):
+    os.environ['FIRMWARE'] = firmware
+    log = boot('second.iso', 'End of map')
+    text = log.split(b'Start of map')[-1].split(b'End of map')[0]
+    extents = re.findall(rb'(\d+) (\d+)', text)
+    if layout in ('dirty', 'incomplete'):
+        assert b'unsafe exFAT mapping' in text and not extents, text
+        return
+    assert len(extents) == (2 if layout in ('fragmented', 'large') else 1), text
+    result = bytearray()
+    with open('data.img', 'rb') as disk:
+        if layout == 'large':
+            # Check both sides of 4 GiB without reading the zero padding.
+            first, last = extents
+            assert int(first[1]) * 512 == 1 << 32 and int(last[1]) == 4, text
+            disk.seek(int(first[0]) * 512)
+            assert disk.read(len(expected)) == expected
+            disk.seek(int(last[0]) * 512)
+            assert disk.read(2048) == expected[-2048:]
+            return
+        for start, count in extents:
+            disk.seek(int(start) * 512)
+            result.extend(disk.read(int(count) * 512))
+    assert result == expected, (firmware, extents)
 
 
 with tempfile.TemporaryDirectory() as work:
     os.chdir(work)
-    run('bsdtar', '-xf', Path(os.environ['INITRDS']) / 'multiboot.cpio', 'multiboot')
-    first = b'a' * 65536
-    last = b'b' * 2048
-    fragmented_exfat(first, last)
-    verify(first + last)
+    menu = Path('tree/boot/grub/grub.cfg')
+    menu.parent.mkdir(parents=True)
+    menu.write_text('terminal_output serial\necho "Start of map"\n'
+                    'cat (proc)/multiboot.map\necho "End of map"\nsleep 10\n')
+    Path('tree/payload').write_bytes(os.urandom(256 * 1024))
+    run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'second.iso', 'tree')
+    expected = Path('second.iso').read_bytes()
+    layouts = ['contiguous', 'fragmented', 'incomplete', 'dirty']
+    if '--large' in sys.argv:
+        layouts.append('large')
+    for layout in layouts:
+        print(f'GRUB map test: {layout}', flush=True)
+        make_image(expected, layout)
+        for firmware in ('bios', 'uefi'):
+            verify(expected, firmware, layout)
+        Path('usb.img').unlink()
+        Path('esp.img').unlink()
+        Path('data.img').unlink()

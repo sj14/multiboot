@@ -31,12 +31,11 @@ jobs:
           extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
       - name: Test installation and updates in a Linux VM
         run: nix flake check -L
-      - name: Verify fragmented and sparse ISO mappings
-        run: nix develop -c python3 -Wignore::SyntaxWarning tests/extents.py
-      - name: Boot the same USB images with SeaBIOS and OVMF
+      - name: Verify GRUB sector maps and menus with SeaBIOS and OVMF
         timeout-minutes: 20
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          nix develop -c env ACCEL=kvm python3 -Wignore::SyntaxWarning tests/extents.py
           nix develop -c env ACCEL=kvm python3 tests/check.py
       - uses: actions/download-artifact@v4
         with:

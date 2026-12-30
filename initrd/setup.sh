@@ -53,8 +53,19 @@ fi
 
 stage="load Device Mapper"
 [ -e /dev/mapper/control ] || modprobe dm_mod
-stage="read ISO extents"
-/multiboot/exfat "$device" "$iso" > /run/multiboot.table
+stage="validate GRUB sector map"
+capacity=$(blockdev --getsz "$device")
+logical=0
+while read -r start count; do
+    case $start in ''|*[!0-9]*) exit 1 ;; esac
+    case $count in ''|*[!0-9]*) exit 1 ;; esac
+    [ "$count" -gt 0 ] && [ "$count" -le "$capacity" ] || exit 1
+    [ "$start" -le "$((capacity - count))" ] || exit 1
+    [ "$logical" -le "$((capacity - count))" ] || exit 1
+    echo "$logical $count linear $device $start"
+    logical=$((logical + count))
+done < /multiboot/map > /run/multiboot.table
+[ "$logical" -gt 0 ] && [ "$((logical % 4))" -eq 0 ] || exit 1
 stage="create read-only Device Mapper mapping"
 dmsetup create multiboot --readonly < /run/multiboot.table
 stage="verify ISO mapping at /dev/mapper/multiboot"
@@ -64,7 +75,8 @@ while [ ! -b /dev/mapper/multiboot ]; do
     tries=$((tries+1))
     sleep 1
 done
-log "ISO mapped at /dev/mapper/multiboot"
+[ "$(blockdev --getsz /dev/mapper/multiboot)" = "$logical" ] || exit 1
+log "ISO mapped at /dev/mapper/multiboot ($logical sectors)"
 if [ -f /multiboot/md.udeb ]; then
     mount_media
 fi

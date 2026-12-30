@@ -59,7 +59,9 @@ The ISO's menu chooses the kernel, initrd files and boot parameters. GRUB resolv
 
 The [bootstrap process](initrd/init.c) runs the original `/init` as PID 1. On Debian Netinst it registers an installer startup script. On initramfs-tools images with `/scripts/init-top/ORDER` it adds a step to `init-premount`. Both run [setup](initrd/setup.sh) synchronously after device discovery starts and before the search for installation media. Other initramfs layouts use a background worker, so their media search can still race setup.
 
-Setup waits up to 30 seconds for the selected partition by PARTUUID and makes it read-only. The [exFAT helper](initrd/exfat.c) translates file extents into read-only Device Mapper ranges. Setup waits up to five seconds for `/dev/mapper/multiboot` to appear.
+When the ISO loads its initrd, [GRUB](grub/mbmap.c) walks the exFAT allocation metadata and combines adjacent runs. It adds the resulting sector map as `/multiboot/map` in the initramfs. An exFAT volume marked dirty, a file with uninitialized data, or a map exceeding the 4 MiB buffer prevents assisted boot. The map is valid only while the file stays in place. Eject the drive cleanly after copying and leave it connected throughout boot.
+
+Setup waits up to 30 seconds for the selected partition by PARTUUID and makes it read-only. It checks the sector ranges against the partition size, constructs a read-only Device Mapper table and waits up to five seconds for `/dev/mapper/multiboot` to appear. It verifies the mapped size before continuing.
 
 Debian Netinst needs access to `/cdrom` before it can load more installer components. GRUB adds the ISO's own `md-modules`, `dmsetup` and `libdevmapper` installer packages to the initramfs. The [Debian script](initrd/debian.sh) loads the matching module, mounts the ISO read-only at `/cdrom` and requests `apt-cdrom-setup` so the offline package source remains available. This depends on the Debian amd64 package paths and XZ compression used by the tested image.
 
@@ -74,4 +76,4 @@ The worker prints progress and the failed step to the console. In an early shell
 - Verify the ISO before copying. Use cleanly unmounted media, avoid duplicate partition UUIDs and keep the drive connected and read-only during assisted boot.
 - Both tested Ubuntu Server menus emit a `grub_platform` command error from the ISO's own configuration. Both reached the installer language selection on exFAT.
 
-Synthetic tests check menu selection, Esc, addition, replacement, removal, unsupported images, and byte-for-byte reconstruction of fragmented exFAT files. Live boots are checked separately.
+Synthetic tests check menu selection, Esc, addition, replacement, removal, unsupported images, and byte-for-byte reconstruction of contiguous and fragmented exFAT files. They also check rejection of dirty volumes and incomplete files. Live boots are checked separately.

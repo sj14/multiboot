@@ -1,0 +1,97 @@
+--- a/grub-core/fs/fat.c
++++ b/grub-core/fs/fat.c
+@@ -164,6 +164,7 @@
+ 
+ struct grub_fat_data
+ {
++  int dirty;
+   int logical_sector_bits;
+   grub_uint32_t num_sectors;
+ 
+@@ -201,6 +202,7 @@
+ 
+ #ifdef MODE_EXFAT
+   int is_contiguous;
++  grub_uint64_t valid_size;
+ #endif
+ };
+ 
+@@ -339,6 +341,7 @@
+   {
+     /* exFAT.  */
+     data->root_cluster = grub_le_to_cpu32 (bpb.root_cluster);
++    data->dirty = grub_le_to_cpu16 (bpb.volume_flags) & 2;
+     data->fat_size = 32;
+     data->cluster_eof_mark = 0xffffffff;
+ 
+@@ -477,6 +480,14 @@
+ #endif
+ 
+ #ifdef MODE_EXFAT
++  /* A NULL buffer requests partition-relative extents, without reading data.  */
++  if (!buf && (!read_hook || node->data->dirty || node->valid_size != node->file_size
++               || node->file_cluster < 2 || node->file_cluster >= node->data->num_clusters))
++    {
++      grub_error (GRUB_ERR_BAD_FS, "unsafe exFAT mapping");
++      return -1;
++    }
++
+   if (node->is_contiguous)
+     {
+       /* Read the data here.  */
+@@ -484,6 +495,13 @@
+ 		+ ((node->file_cluster - 2)
+ 		   << node->data->cluster_bits));
+ 
++      if (!buf)
++        {
++          if (read_hook (sector + (offset >> GRUB_DISK_SECTOR_BITS),
++                         offset & (GRUB_DISK_SECTOR_SIZE - 1), len, 0, read_hook_data))
++            return -1;
++          return len;
++        }
+       disk->read_hook = read_hook;
+       disk->read_hook_data = read_hook_data;
+       grub_disk_read (disk, sector + (offset >> GRUB_DISK_SECTOR_BITS),
+@@ -576,15 +594,25 @@
+       if (size > len)
+ 	size = len;
+ 
+-      disk->read_hook = read_hook;
+-      disk->read_hook_data = read_hook_data;
+-      grub_disk_read (disk, sector, offset, size, buf);
+-      disk->read_hook = 0;
+-      if (grub_errno)
+-	return -1;
+-
++#ifdef MODE_EXFAT
++      if (!buf)
++        {
++          if (read_hook (sector + (offset >> GRUB_DISK_SECTOR_BITS),
++                         offset & (GRUB_DISK_SECTOR_SIZE - 1), size, 0, read_hook_data))
++            return -1;
++        }
++      else
++#endif
++        {
++          disk->read_hook = read_hook;
++          disk->read_hook_data = read_hook_data;
++          grub_disk_read (disk, sector, offset, size, buf);
++          disk->read_hook = 0;
++          if (grub_errno)
++            return -1;
++          buf += size;
++        }
+       len -= size;
+-      buf += size;
+       ret += size;
+       logical_cluster++;
+       offset = 0;
+@@ -940,6 +968,7 @@
+ 	    return grub_errno;
+ 	  (*foundnode)->attr = ctxt.dir.attr;
+ #ifdef MODE_EXFAT
++	  (*foundnode)->valid_size = ctxt.dir.valid_size;
+ 	  (*foundnode)->file_size = ctxt.dir.file_size;
+ 	  (*foundnode)->file_cluster = ctxt.dir.first_cluster;
+ 	  (*foundnode)->is_contiguous = ctxt.dir.is_contiguous;

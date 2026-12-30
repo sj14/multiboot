@@ -2,12 +2,16 @@
 // Run the ISO's menu with two temporary, higher-priority GRUB commands.
 #include <grub/command.h>
 #include <grub/dl.h>
+#include <grub/env.h>
 #include <grub/mm.h>
+#include <grub/procfs.h>
 
 GRUB_MOD_LICENSE ("GPLv3+");
 
 static grub_command_t command, linux_cmd, initrd_cmd;
 static char *partition, *image;
+extern char *mb_map_path;
+extern struct grub_procfs_entry mb_map;
 static int extra_count;
 static char **extra_files;
 
@@ -42,14 +46,15 @@ load_linux (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 static grub_err_t
 load_initrd (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 {
-  char **args = grub_calloc ((grub_size_t) argc + extra_count + 2, sizeof (*args));
+  char **args = grub_calloc ((grub_size_t) argc + extra_count + 3, sizeof (*args));
   grub_err_t result;
   if (!args)
     return grub_errno;
   grub_memcpy (args, argv, argc * sizeof (*args));
   args[argc] = "(memdisk)/multiboot.cpio";
-  grub_memcpy (args + argc + 1, extra_files, extra_count * sizeof (*args));
-  result = initrd_cmd->func (initrd_cmd, argc + 1 + extra_count, args);
+  args[argc + 1] = "newc:multiboot/map:(proc)/multiboot.map";
+  grub_memcpy (args + argc + 2, extra_files, extra_count * sizeof (*args));
+  result = initrd_cmd->func (initrd_cmd, argc + 2 + extra_count, args);
   grub_free (args);
   return result;
 }
@@ -59,7 +64,7 @@ run_menu (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 {
   grub_command_t kernel_hook = 0, initrd_hook = 0;
   grub_err_t result;
-  if (argc < 3 || partition)
+  if (argc < 3 || partition || !grub_env_get ("data"))
     return grub_error (GRUB_ERR_BAD_ARGUMENT, "Expected CONFIG PARTUUID ISO [FILE ...]");
   extra_count = argc - 3;
   extra_files = argv + 3;
@@ -70,12 +75,17 @@ run_menu (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 
   partition = grub_xasprintf ("mb.part=%s", argv[1]);
   image = grub_xasprintf ("mb.iso=%s", argv[2]);
-  if (partition && image)
+  mb_map_path = grub_xasprintf ("(%s)%s", grub_env_get ("data"), argv[2]);
+  if (partition && image && mb_map_path)
     kernel_hook = grub_register_command_p1 ("linux", load_linux, 0, 0);
   if (kernel_hook)
     initrd_hook = grub_register_command_p1 ("initrd", load_initrd, 0, 0);
   if (initrd_hook)
-    result = grub_command_execute ("configfile", 1, argv);
+    {
+      grub_procfs_register (mb_map.name, &mb_map);
+      result = grub_command_execute ("configfile", 1, argv);
+      grub_procfs_unregister (&mb_map);
+    }
   else
     result = grub_errno;
 
@@ -85,7 +95,8 @@ run_menu (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
     grub_unregister_command (kernel_hook);
   grub_free (partition);
   grub_free (image);
-  partition = image = 0;
+  grub_free (mb_map_path);
+  partition = image = mb_map_path = 0;
   return result;
 }
 
