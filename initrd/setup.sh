@@ -1,6 +1,6 @@
-#!/bin/sh
+#!/multiboot/bin/sh
 set -efu
-export PATH=/usr/bin:/usr/sbin:/bin:/sbin
+export PATH=/multiboot/bin:/usr/bin:/usr/sbin:/bin:/sbin
 
 log() {
     echo "Multiboot: $*" >&2

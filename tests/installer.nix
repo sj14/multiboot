@@ -61,11 +61,11 @@ pkgs.testers.runNixOSTest {
     machine.succeed("sha256sum -c /tmp/legacy")
     ${pkgs.lib.optionalString (initrds != null) ''
       # Exercise the actual initramfs binary without another VM.
-      machine.succeed("cd /tmp && ${pkgs.cpio}/bin/cpio -id multiboot/mapper < ${initrds}/multiboot.cpio")
+      machine.succeed("cd / && ${pkgs.cpio}/bin/cpio -id < ${initrds}/multiboot.cpio")
       machine.succeed("modprobe dm_mod")
       machine.succeed("dd if=/dev/urandom of=/tmp/source bs=512 count=32")
       source = machine.succeed("losetup --find --show /tmp/source").strip()
-      mapper = f"/tmp/multiboot/mapper {source}"
+      mapper = f"/multiboot/mapper {source}"
       for invalid in ("", "0 0", "0 3", "31 4", "-1 4", "0 4 extra", "18446744073709551616 4"):
           machine.fail(f"echo '{invalid}' | {mapper}")
       machine.succeed("test ! -e /dev/mapper/multiboot")

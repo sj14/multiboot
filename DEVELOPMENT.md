@@ -30,6 +30,18 @@ nix build
 sudo ./result/bin/multiboot update /dev/sdX
 ```
 
+## Engineering priorities
+
+When trade-offs arise, use this order:
+
+1. **Reliability and compatibility.** Protect the source drive, reject invalid mappings and test real boots and installation.
+2. **Simplicity and maintainability.** Prefer established tools when they reduce the code and build logic we maintain. Keep the installer self-contained.
+3. **Few distribution-specific exceptions.** Use existing startup hooks and media detection. Keep necessary exceptions isolated.
+4. **Independence from the ISO's userspace.** Bundle tools privately under `/multiboot` when differing implementations or missing options can break boot.
+5. **Binary size.** Measure the cost, but accept a few extra MiB when they improve the higher priorities.
+
+Keep the GRUB sector map, Debian hooks and integration tests. Let the distribution initialize hardware. Reconsider the GRUB patch if maintaining it across upgrades becomes costly. Add a plugin framework only if concrete requirements justify it.
+
 ## Build and test
 
 `nix build .#bios` builds GRUB for `i386-pc`. The [embedding script](grub/embed.py) sets the boot sector and contiguous core block list for the BIOS partition at LBA 2048. The core opens `BIOS.TAR` on the EFI partition for modules, the shared GRUB menu and the supplemental initramfs. The Windows module is EFI-only. The menu tests boot each image with SeaBIOS and OVMF. For a BIOS live test, prefix the Linux live test command below with `FIRMWARE=bios`.
@@ -40,7 +52,9 @@ The [exFAT patch](grub/extents.patch) lets GRUB report data runs through its rea
 
 The mapping tests boot SeaBIOS and OVMF. To check a fragmented ISO crossing the 4 GiB boundary, use a temporary filesystem that supports sparse files and append `--large` to the `tests/extents.py` command.
 
-The installer VM in `nix flake check` extracts the static mapping helper from the actual CPIO archive. It checks invalid maps, rollback after a conflicting device path, read-only access, noncontiguous ranges and preservation of an existing mapping. The optional Debian test also checks that the installer mounted the mapped ISO read-only before partitioning.
+The supplemental archive carries static BusyBox, util-linux (`blkid`, `blockdev`) and LVM2 (`dmsetup`) under `/multiboot/bin`. Only Multiboot scripts use this private search path. The static nixpkgs LVM2 package normally installs just the library, so [the build](initrd/default.nix) also builds upstream's `dmsetup.static` target. When updating LVM2, boot NixOS to check that udev still discovers the mapped ISO by label.
+
+The installer VM in `nix flake check` extracts the mapping script and tools from the actual CPIO archive. It checks invalid maps, rollback after a conflicting device path, read-only access, noncontiguous ranges and preservation of an existing mapping. The optional Debian test also checks that the installer mounted the mapped ISO read-only before partitioning.
 
 ```sh
 nix build .#efi

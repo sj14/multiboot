@@ -56,6 +56,8 @@
           cp -r ${grub.src} sources/grub
           cp -r ${pkgs.wimboot.src} sources/wimboot
           cp ${pkgs.musl.src} sources/musl.tar.gz
+          cp ${pkgs.pkgsStatic.busybox.src} sources/busybox.tar.bz2
+          cp ${pkgs.pkgsStatic.lvm2.src} sources/lvm2.tar.gz
           tar --sort=name --mtime=@1 --owner=0 --group=0 -czf "$out/upstream-sources.tar.gz" sources
         '';
         default = pkgs.writeShellApplication {
