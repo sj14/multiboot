@@ -27,7 +27,7 @@ On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a singl
 
 Append `-cli` to any platform package name for a smaller executable without the GUI. For example, `nix build .#installer-linux-amd64-cli -o result-cli` builds a statically linked Linux CLI. The combined Linux binary uses the Nix dynamic loader and glibc even for CLI commands. Only the GUI needs a graphical session. Keep the Nix store dependencies available.
 
-The following previews check cross-compilation only. All Windows and macOS disk operations, including `list`, return an error until their native backends are available. The macOS executables are for Apple Silicon and Intel hosts respectively. The embedded boot loaders still target x86-64 PCs.
+Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. The embedded boot loaders still target x86-64 PCs. Windows remains a preview with disk operations disabled.
 
 ```sh
 nix build .#installer-windows-amd64 -o result-windows
@@ -39,13 +39,34 @@ Each output contains `bin/multiboot` (`bin/multiboot.exe` on Windows). Windows b
 
 Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package and portable archive still use Bash.
 
-The Go binary embeds the BIOS and EFI boot files and a compressed 256 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` and `/isos`. The CLI needs no external disk utilities or filesystem mounts. From `installer/`, `go build ./cmd/multiboot` builds the CLI and `go build -tags gui ./cmd/multiboot` includes Shirei. These local builds lack boot assets and refuse installation and updates.
+The Go binary embeds the BIOS and EFI boot files and a compressed 256 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` and `/isos`. The Linux CLI needs no external disk utilities or filesystem mounts. From `installer/`, `go build ./cmd/multiboot` builds the CLI and `go build -tags gui ./cmd/multiboot` includes Shirei. These local builds lack boot assets and refuse installation and updates.
 
 The installer holds one exclusive descriptor for the whole disk. It writes the three partitions at fixed offsets and checks both GPT copies before updating. Updates require the standard Multiboot layout, the two volume labels and existing boot files. They leave the data partition untouched. As with the Bash installer, keep the drive connected until the operation finishes.
 
 The Go installer reads Linux sysfs for device identity, USB ancestry, partition layout and sizes. It checks `/proc/self/mountinfo`, `/proc/swaps` and sysfs holders before writing. Run it in the host mount namespace so these checks can see host mounts.
 
 Run `nix build --no-link .#checks.x86_64-linux.go-installer` with KVM to exercise installation and updates on a virtual USB disk.
+
+### macOS installer
+
+Copy `bin/multiboot` from the appropriate Darwin build to the Mac. Install the trusted binary in a root-owned directory so the GUI can request administrator privileges through `osascript`:
+
+```sh
+sudo install -d -o root -g wheel -m 755 /Library/Multiboot
+sudo install -o root -g wheel -m 755 ./multiboot /Library/Multiboot/multiboot
+/Library/Multiboot/multiboot list
+```
+
+`list` uses `ioreg` to show external USB drives marked removable by macOS. Writing requires a writable drive of at least 1 GiB with 512-byte logical sectors. Check the model, capacity and serial number, back up your files and replace `/dev/diskN` with the whole drive. Unmount it without ejecting it:
+
+```sh
+diskutil unmountDisk /dev/diskN
+/Library/Multiboot/multiboot gui
+```
+
+Launch the GUI as your desktop user. If it was already open, click **Refresh**. Alternatively, use `sudo /Library/Multiboot/multiboot install /dev/diskN` (**erases the entire disk**) or `sudo /Library/Multiboot/multiboot update /dev/diskN` to preserve an existing Multiboot data partition.
+
+The installer checks the I/O Registry entry ID across confirmation and exclusive access to `/dev/rdiskN`. It saves partition boundaries before opening the raw device because macOS can detach the partition driver while writing. Keep the drive connected until the installer finishes and macOS has remounted `MBDATA`.
 
 ### Graphical installer
 

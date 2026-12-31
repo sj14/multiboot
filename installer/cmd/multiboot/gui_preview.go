@@ -1,4 +1,4 @@
-//go:build gui && (windows || darwin)
+//go:build gui && windows
 
 package main
 

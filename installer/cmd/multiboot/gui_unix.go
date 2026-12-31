@@ -1,0 +1,56 @@
+//go:build gui && (linux || darwin)
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"github.com/sj14/multiboot/installer/internal/disk"
+)
+
+// The helper will reopen this path as root. Reject binaries or parent directories
+// that an unprivileged user can replace while authorization is pending.
+func trustedExecutable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	for path := exe; ; path = filepath.Dir(path) {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return "", err
+		}
+		// A sticky directory such as /nix/store protects its root-owned children.
+		protected := info.IsDir() && info.Mode()&os.ModeSticky != 0
+		if info.Sys().(*syscall.Stat_t).Uid != 0 || info.Mode()&os.ModeSymlink != 0 || (!protected && info.Mode().Perm()&0022 != 0) {
+			return "", fmt.Errorf("unsafe path for authorization: %s; use the Nix build or a root-owned installation", path)
+		}
+		if path == "/" {
+			return exe, nil
+		}
+	}
+}
+
+func runHelper(target disk.Target, action, confirmation string) error {
+	exe, err := trustedExecutable()
+	if err != nil {
+		return err
+	}
+	cmd := privilegedCommand(exe, "internal-apply", action, target.Path, target.Sequence, confirmation)
+	output, err := cmd.CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == 126 {
+		return errors.New("Authorization cancelled.")
+	}
+	if msg := strings.TrimSpace(string(output)); msg != "" {
+		return errors.New(msg)
+	}
+	return fmt.Errorf("starting privileged installer: %w", err)
+}

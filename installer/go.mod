@@ -9,6 +9,7 @@ require (
 	github.com/go-volumes/gpt v0.3.0
 	go.hasen.dev/generic v0.1.8
 	go.hasen.dev/shirei v0.11.0
+	golang.org/x/sys v0.49.0
 )
 
 require (
@@ -25,7 +26,6 @@ require (
 	github.com/jezek/xgb v1.1.1 // indirect
 	go.hasen.dev/udplib v0.1.0 // indirect
 	golang.org/x/image v0.43.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.38.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
