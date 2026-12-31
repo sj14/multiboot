@@ -13,9 +13,8 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 | Installer platforms | [Linux and macOS](DEVELOPMENT.md#go-installer) (x86-64 and ARM64), [Windows](DEVELOPMENT.md#windows-installer-experimental) (x86-64, experimental) | [Windows and Linux](https://www.ventoy.net/en/doc_start.html) |
 | Installer interfaces | Combined GUI and CLI; static CLI also available on Linux | GUI and CLI |
 | Bootable files | Linux ISOs and experimental Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
-| UEFI (x86-64) | Linux and Windows 11 Setup | Supported |
+| Architectures | x86-64 UEFI (Linux and Windows 11 Setup); ARM64 UEFI (experimental, assisted and native Linux boot) | x86-64, IA32, ARM64 and MIPS64EL UEFI |
 | Legacy BIOS | Linux only | Supported |
-| Other architectures | ARM64 UEFI (experimental), assisted and native Linux boot | IA32, ARM64 and MIPS64EL UEFI |
 | Secure Boot | Unsupported | [IA32 and x86-64 UEFI](https://www.ventoy.net/en/doc_secure.html) |
 | Partition layout | GPT with exFAT data partition | MBR or GPT with exFAT by default and other filesystem options |
 
