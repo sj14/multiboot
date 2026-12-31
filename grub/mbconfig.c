@@ -18,6 +18,8 @@ static char **extra_files;
 static grub_err_t
 load_linux (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 {
+  static char rdinit[] = "rdinit=/multiboot/init";
+  static char media[] = "live-media=/dev/mapper/multiboot";
   char **args;
   grub_err_t result;
   int i;
@@ -33,10 +35,10 @@ load_linux (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
   if (!args)
     return grub_errno;
   args[0] = argv[0];
-  args[1] = "rdinit=/multiboot/init";
+  args[1] = rdinit;
   args[2] = partition;
   args[3] = image;
-  args[4] = "live-media=/dev/mapper/multiboot";
+  args[4] = media;
   grub_memcpy (args + 5, argv + 1, (argc - 1) * sizeof (*args));
   result = linux_cmd->func (linux_cmd, argc + 4, args);
   grub_free (args);
@@ -46,13 +48,15 @@ load_linux (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 static grub_err_t
 load_initrd (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 {
+  static char archive[] = "(memdisk)/multiboot.cpio";
+  static char map[] = "newc:multiboot/map:(proc)/multiboot.map";
   char **args = grub_calloc ((grub_size_t) argc + extra_count + 3, sizeof (*args));
   grub_err_t result;
   if (!args)
     return grub_errno;
   grub_memcpy (args, argv, argc * sizeof (*args));
-  args[argc] = "(memdisk)/multiboot.cpio";
-  args[argc + 1] = "newc:multiboot/map:(proc)/multiboot.map";
+  args[argc] = archive;
+  args[argc + 1] = map;
   grub_memcpy (args + argc + 2, extra_files, extra_count * sizeof (*args));
   result = initrd_cmd->func (initrd_cmd, argc + 2 + extra_count, args);
   grub_free (args);

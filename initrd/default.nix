@@ -1,6 +1,5 @@
-{ pkgs }:
+{ pkgs, static ? pkgs.pkgsStatic }:
 let
-  static = pkgs.pkgsStatic;
   dmsetup = static.lvm2.overrideAttrs {
     postBuild = ''
       make -C libdm/dm-tools dmsetup.static
@@ -9,7 +8,7 @@ let
       install -Dm755 libdm/dm-tools/dmsetup.static $out/bin/dmsetup
     '';
   };
-  init = pkgs.pkgsStatic.stdenv.mkDerivation {
+  init = static.stdenv.mkDerivation {
     name = "multiboot-init";
     dontUnpack = true;
     buildPhase = ''

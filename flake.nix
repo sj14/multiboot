@@ -7,27 +7,46 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       arm = nixpkgs.legacyPackages.aarch64-linux;
+      cross = pkgs.pkgsCross.aarch64-multiplatform;
+      grub = import ./grub { inherit pkgs; };
+      # GRUB builds native host utilities and freestanding target modules.
+      armGrub = grub.overrideAttrs (old: let
+        cc = cross.stdenv.cc;
+        prefix = cc.targetPrefix;
+      in {
+        grubTarget = "arm64-efi";
+        configureFlags = builtins.filter (flag: !pkgs.lib.hasPrefix "--target=" flag) old.configureFlags ++ [
+          "--target=aarch64"
+          "TARGET_CC=${cc}/bin/${prefix}cc"
+          "TARGET_NM=${cc.bintools}/bin/${prefix}nm"
+          "TARGET_OBJCOPY=${cc.bintools}/bin/${prefix}objcopy"
+          "TARGET_RANLIB=${cc.bintools}/bin/${prefix}ranlib"
+          "TARGET_STRIP=${cc.bintools}/bin/${prefix}strip"
+        ];
+      });
       windows = import ./windows { inherit pkgs; };
       portable = import ./portable { inherit pkgs bootAssets; installer = installer false; };
-      grub = import ./grub { inherit pkgs; };
       biosGrub = import ./grub { inherit pkgs; package = pkgs.grub2; };
       bios = import ./grub/bios.nix { inherit pkgs initrds; grub = biosGrub; };
       initrds = import ./initrd { inherit pkgs; };
+      armInitrds = import ./initrd { inherit pkgs; static = cross.pkgsStatic; };
+      efiModules = "part_gpt fat exfat iso9660 loopback normal regexp linux configfile mbconfig udf";
+      efiFiles = archive: ''
+        boot/grub/grub.cfg=${./grub.cfg} linux.cfg=${./grub/linux.cfg} \
+        debian.cfg=${./grub/debian.cfg} multiboot.cpio=${archive}/multiboot.cpio'';
       efi = pkgs.runCommand "multiboot-efi" { nativeBuildInputs = [ grub ]; } ''
         mkdir -p $out
         export SOURCE_DATE_EPOCH=1700000000
         grub-mkstandalone -O x86_64-efi --locales= --fonts=unicode --themes= \
-          --modules='part_gpt fat exfat iso9660 loopback normal regexp linux serial configfile mbconfig udf mbwindows' \
-          -o $out/BOOTX64.EFI boot/grub/grub.cfg=${./grub.cfg} \
-          windows.cfg=${./grub/windows.cfg} linux.cfg=${./grub/linux.cfg} debian.cfg=${./grub/debian.cfg} \
-          multiboot.cpio=${initrds}/multiboot.cpio \
+          --modules='${efiModules} serial mbwindows' \
+          -o $out/BOOTX64.EFI ${efiFiles initrds} \
+          windows.cfg=${./grub/windows.cfg} \
           wimboot.efi=${pkgs.wimboot}/share/wimboot/wimboot.x86_64.efi \
           mbsetup.exe=${windows}/mbsetup.exe winpeshl.ini=${windows}/winpeshl.ini
-        # Run the host tool with ARM64 modules from the same GRUB release.
-        grub-mkstandalone -O arm64-efi -d ${arm.grub2_efi}/lib/grub/arm64-efi \
+        grub-mkstandalone -O arm64-efi -d ${armGrub}/lib/grub/arm64-efi \
           --locales= --fonts=unicode --themes= \
-          --modules='part_gpt fat exfat iso9660 loopback normal regexp linux configfile udf' \
-          -o $out/BOOTAA64.EFI boot/grub/grub.cfg=${./grub.cfg} linux.cfg=${./grub/linux.cfg}
+          --modules='${efiModules}' \
+          -o $out/BOOTAA64.EFI ${efiFiles armInitrds}
         cd $out
         sha256sum BOOTX64.EFI BOOTAA64.EFI > SHA256SUMS
       '';
@@ -45,6 +64,7 @@
         packages = tools ++ [ pkgs.qemu pkgs.python3 pkgs.xorriso pkgs.cpio ];
         ARM_KERNEL = "${arm.linux}/Image";
         ARM_BUSYBOX = "${arm.pkgsStatic.busybox}/bin/busybox";
+        ARM_DM_MODULE = "${arm.linux.modules}/lib/modules/${arm.linux.modDirVersion}/kernel/drivers/md/dm-mod.ko.xz";
         PYTHONPATH = pkgs.fetchurl {
           url = "https://files.pythonhosted.org/packages/21/87/cf1a983e08f6ba817318432ae2a5a76da0e028a632393280899bba661667/fattools-1.1.23-py3-none-any.whl";
           sha256 = "b5622b49db170b00b71abe8ace25783799fe47baa52a307ec8f3d5fdc103354e";
@@ -117,7 +137,7 @@
       packages.${system} = {
         # Keep final firmware, installers and VM test results out of the CI cache.
         ci-dependencies = pkgs.linkFarm "multiboot-ci-dependencies" {
-          inherit grub biosGrub initrds windows;
+          inherit grub armGrub biosGrub initrds armInitrds windows;
         };
         go-installer = self.packages.${system}.installer-linux-amd64;
         boot-assets = bootAssets;
@@ -132,7 +152,7 @@
         installer-darwin-amd64-cli = crossInstaller "darwin" "amd64" false;
         installer-darwin-arm64 = crossInstaller "darwin" "arm64" true;
         installer-darwin-arm64-cli = crossInstaller "darwin" "arm64" false;
-        inherit efi bios initrds;
+        inherit efi bios initrds armGrub armInitrds;
         portable = portable.package;
         sources = pkgs.runCommand "multiboot-sources" { } ''
           mkdir -p sources "$out"
