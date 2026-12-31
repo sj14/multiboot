@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 
 	"github.com/sj14/multiboot/installer/internal/disk"
 	"github.com/sj14/multiboot/installer/internal/installer"
@@ -72,4 +74,15 @@ func run(args []string) error {
 		}
 	}
 	return errors.New(usage())
+}
+
+func confirm(path string) error {
+	fmt.Fprintf(os.Stderr, "All data on %s will be erased. Type ERASE %s to confirm:\n", path, path)
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	line = strings.TrimSuffix(line, "\n")
+	line = strings.TrimSuffix(line, "\r")
+	if err != nil || line != "ERASE "+path {
+		return errors.New("Cancelled.")
+	}
+	return nil
 }
