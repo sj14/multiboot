@@ -10,10 +10,13 @@ if ($disk.Number -ne $number -or $disk.IsBoot -ne $false -or $disk.IsSystem -ne 
 $parts = @()
 if ($disk.NumberOfPartitions -gt 0) {
     $parts = @(Get-Partition -DiskNumber $number | Sort-Object Offset | ForEach-Object {
-        # IsSystem on a partition also identifies an ESP on an external
-        # disk. The disk-level check above excludes the running system.
-        $esp = $_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'
-        if ($_.IsBoot -ne $false -or ($_.IsSystem -ne $false -and !$esp) -or $_.IsReadOnly -ne $false) {
+        # Windows returns null for IsReadOnly on BIOS boot and EFI partitions.
+        $firmware = $_.GptType -in @(
+            '{21686148-6449-6e6f-744e-656564454649}',
+            '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'
+        )
+        $writable = $_.IsReadOnly -eq $false -or ($firmware -and $null -eq $_.IsReadOnly)
+        if ($_.IsBoot -ne $false -or $_.IsSystem -ne $false -or !$writable) {
             throw "Refusing partition $($_.PartitionNumber): boot=$($_.IsBoot) system=$($_.IsSystem) read-only=$($_.IsReadOnly) type=$($_.GptType)"
         }
         $paths = @($_.AccessPaths | Where-Object { $_ -like '\\?\Volume{*}\' })
