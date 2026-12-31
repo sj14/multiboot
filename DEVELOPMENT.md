@@ -21,7 +21,9 @@ sudo ./result/bin/multiboot install /dev/sdX
 
 No firmware variables are changed. `nix run . --` also exposes the installer when already running as root.
 
-### Experimental Go installer
+### Go installer
+
+After updating Go dependencies, run `./nix/update-vendor-hash.sh` from the repository root with Go and Nix available. It hashes a fresh vendor directory and updates `vendorHash` in `flake.nix`.
 
 On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a single executable for the CLI and GUI. `go-installer` and `installer-gui` are aliases. Start `./result-go/bin/multiboot` without arguments to open the GUI in a desktop session. With neither `WAYLAND_DISPLAY` nor `DISPLAY` set, or when running as root, it prints usage instead. Use `gui`, `--help` or `--version` explicitly to select the interface, show help or print the build revision.
 
@@ -37,15 +39,15 @@ nix build .#installer-darwin-amd64 -o result-darwin-amd64
 
 Each output contains `bin/multiboot` (`bin/multiboot.exe` on Windows). Windows builds use the console subsystem so command output can be redirected. A console window may appear when launching the GUI.
 
-Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package and portable archive still use Bash.
+Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package includes the GUI. The portable archive ships the static CLI.
 
 The Go binary embeds the BIOS and EFI boot files and a compressed 256 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` and `/isos`. The Linux CLI needs no external disk utilities or filesystem mounts. From `installer/`, `go build ./cmd/multiboot` builds the CLI and `go build -tags gui ./cmd/multiboot` includes Shirei. These local builds lack boot assets and refuse installation and updates.
 
-The installer writes the three partitions at fixed offsets and checks both GPT copies before updating. Updates require the standard Multiboot layout, the two volume labels and existing boot files. They leave the data partition untouched. As with the Bash installer, keep the drive connected until the operation finishes.
+The installer writes the three partitions at fixed offsets and checks both GPT copies before updating. Updates require the standard Multiboot layout, the two volume labels and existing boot files. They leave the data partition untouched. Keep the drive connected until the operation finishes.
 
 The Go installer reads Linux sysfs for device identity, USB ancestry, partition layout and sizes. It checks `/proc/self/mountinfo`, `/proc/swaps` and sysfs holders before writing. Run it in the host mount namespace so these checks can see host mounts.
 
-The Linux VM test saves the disk after the Go installer updates it and before the Bash compatibility checks. On a Linux host with KVM, run the following from the repository root to reproduce the installation and boot checks:
+The Linux VM test saves the disk after the Go installer updates it. On a Linux host with KVM, run the following from the repository root to reproduce the installation and boot checks:
 
 ```sh
 nix build .#checks.x86_64-linux.go-installer -o result-installed
@@ -139,7 +141,7 @@ Keep the GRUB sector map, Debian hooks and integration tests. Let the distributi
 
 The [CI workflow](.github/workflows/check.yml) selects jobs from the [changed paths](tests/ci_changes.py). Pushes compare the previous tip with the new one; pull requests compare against the merge base. Platform-specific installer changes run that platform's tests. Shared installer changes cover all three. README and license changes run the portable Linux VM and package checks because both files ship in the archive. Development notes alone skip builds. Tags, releases, unknown inputs and unavailable diffs select all checks.
 
-On a full run, `build-boot-assets` and `linux-install` start in parallel. The Linux VM tests build their own boot files. `reproducibility` compares those files with the independent reference build, and `package-linux` checks the boot files, README and license inside the exact portable archive tested in the VM. `grub-tests`, `windows-install` and `macos-install` reuse the reference files.
+On a full run, `build-boot-assets` and `linux-install` start in parallel. The Linux VM tests build their own boot files. `reproducibility` compares those files with the independent reference build, and the portable build checks the embedded boot files. `package-linux` checks the README and license inside the exact portable archive tested in the VM. `grub-tests`, `windows-install` and `macos-install` reuse the reference files.
 
 Each platform's `*-install` job includes its disk safety checks and uploads the updated disk for its own `*-boot` job. If a boot fails, the job saves the serial log as `linux-boot-log`, `windows-boot-log` or `macos-boot-log`. A tagged release requires all three boot jobs, `grub-tests`, `reproducibility` and `package-linux` to pass.
 
@@ -147,7 +149,7 @@ Only `linux-install` restores the GitHub Actions Nix cache. Its key is the Nix s
 
 `nix build .#bios` builds GRUB for `i386-pc`. The [embedding script](grub/embed.py) sets the boot sector and contiguous core block list for the BIOS partition at LBA 2048. The core opens `BIOS.TAR` on the EFI partition for modules, the shared GRUB menu and the supplemental initramfs. The Windows module is EFI-only. The menu tests boot each image with SeaBIOS and OVMF. For a BIOS live test, prefix the Linux live test command below with `FIRMWARE=bios`.
 
-`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. Nix builds GRUB from source with the [Linux](grub/mbconfig.c) and [Windows](grub/mbwindows.c) modules. It embeds the pinned nixpkgs build of iPXE wimboot and a [WinPE launcher](windows/setup.c) cross-compiled with MinGW-w64. The EFI file embeds one supplemental CPIO archive built from [initrd](initrd) with musl. Inspect it with `nix build .#initrds` and `cpio -it < result/multiboot.cpio`. The installer uses util-linux, systemd's udev tools, dosfstools, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
+`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. Nix builds GRUB from source with the [Linux](grub/mbconfig.c) and [Windows](grub/mbwindows.c) modules. It embeds the pinned nixpkgs build of iPXE wimboot and a [WinPE launcher](windows/setup.c) cross-compiled with MinGW-w64. The EFI file embeds one supplemental CPIO archive built from [initrd](initrd) with musl. Inspect it with `nix build .#initrds` and `cpio -it < result/multiboot.cpio`. The development shell includes util-linux, udev tools, dosfstools, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
 
 The [exFAT patch](grub/extents.patch) lets GRUB report data runs through its read hook without reading the ISO payload. Only the patched exFAT driver supports this use of a null buffer. Review both contiguous and FAT-chain reads when updating GRUB. [mbmap.c](grub/mbmap.c) exposes `(proc)/multiboot.map` while the assisted menu runs. Each line contains a partition-relative start sector and sector count in 512-byte units. GRUB's `newc` loader passes the map to Linux at boot, so it is absent from the static CPIO archive.
 

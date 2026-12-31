@@ -286,19 +286,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: linux-checksums
-      - uses: actions/download-artifact@v8
-        with:
           name: linux-portable
           path: release
       - name: Package the tested Linux installer
         working-directory: release
         run: |
-          tar -xOzf multiboot-linux-x86_64.tar.gz multiboot-linux-x86_64/BOOTX64.EFI > "$RUNNER_TEMP/BOOTX64.EFI"
-          for file in mbr.bin core.img BIOS.TAR; do
-            tar -xOzf multiboot-linux-x86_64.tar.gz "multiboot-linux-x86_64/bios/$file" > "$RUNNER_TEMP/$file"
-          done
-          (cd "$RUNNER_TEMP" && sha256sum --check "$GITHUB_WORKSPACE/linux-checksums")
           for file in README.md LICENSE; do
             tar -xOzf multiboot-linux-x86_64.tar.gz "multiboot-linux-x86_64/$file" | cmp - "../$file"
           done

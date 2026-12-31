@@ -1,4 +1,4 @@
-{ pkgs, installer, portable ? false, initrds ? null, reference ? null }:
+{ pkgs, installer, portable ? false, initrds ? null }:
 pkgs.testers.runNixOSTest {
   name = if portable then "multiboot-portable" else "multiboot-installer";
   nodes.machine = { ... }: {
@@ -25,9 +25,8 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_unit("multi-user.target")
     machine.succeed("udevadm settle; lsblk")
     ${pkgs.lib.optionalString portable ''
-      # Only /bin/sh and kernel/device state are provided by the host.
+      # Only kernel and device state are provided by the host.
       machine.succeed("mkdir -p /portable/{bin,dev,sys,proc,run,tmp,mnt}")
-      machine.succeed("cp ${pkgs.pkgsStatic.busybox}/bin/busybox /portable/bin/sh")
       machine.succeed("tar -C /portable -xzf ${installer}/multiboot-linux-x86_64.tar.gz")
       for directory in ("dev", "sys", "proc", "run"):
           machine.succeed(f"mount --rbind /{directory} /portable/{directory}")
@@ -44,7 +43,7 @@ pkgs.testers.runNixOSTest {
     machine.fail("multiboot install /dev/sda ext4")
     machine.succeed("echo 'ERASE /dev/sda' | script -qec 'multiboot install /dev/sda' /dev/null")
     machine.succeed("test $(blkid -p -s TYPE -o value /dev/sda3) = exfat")
-    ${pkgs.lib.optionalString (reference != null) ''
+    ${pkgs.lib.optionalString (!portable) ''
       machine.succeed("${pkgs.exfatprogs}/bin/fsck.exfat -n /dev/sda3")
       machine.succeed("${pkgs.dosfstools}/bin/fsck.fat -n /dev/sda2")
       machine.succeed("${pkgs.mtools}/bin/mdir -i /dev/sda2 ::EFI/BOOT/BOOTX64.EFI ::BIOS.TAR")
@@ -66,16 +65,14 @@ pkgs.testers.runNixOSTest {
     machine.succeed("multiboot update /dev/sda")
     machine.succeed("cmp -n 512 /tmp/mbr /dev/sda && sha256sum -c /tmp/bios")
     machine.succeed("sfdisk --verify /dev/sda")
-    ${pkgs.lib.optionalString (reference != null) ''
-      # Save the Go installer's updated stick before the Bash compatibility
-      # checks and destructive legacy-filesystem tests change it.
+    ${pkgs.lib.optionalString (!portable) ''
+      # Save the updated stick before the destructive legacy filesystem test.
       import gzip
       import shutil
 
       machine.succeed("sha256sum -c /tmp/before && blockdev --flushbufs /dev/sda")
       with open("/tmp/usb.raw", "rb") as source_disk, gzip.open(machine.out_dir / "usb.img.gz", "wb", compresslevel=1) as snapshot:
           shutil.copyfileobj(source_disk, snapshot, length=1024**2)
-      machine.succeed("${reference}/bin/multiboot update /dev/sda")
     ''}
     machine.succeed("sha256sum -c /tmp/before")
     # Reject legacy filesystems before writing either boot loader.
@@ -83,9 +80,9 @@ pkgs.testers.runNixOSTest {
     machine.succeed("sha256sum /dev/sda > /tmp/legacy")
     machine.fail("multiboot update /dev/sda")
     machine.succeed("sha256sum -c /tmp/legacy")
-    ${pkgs.lib.optionalString (reference != null) ''
-      # Exercise updates of drives prepared by the existing Bash release.
-      machine.succeed("echo 'ERASE /dev/sda' | script -qec '${reference}/bin/multiboot install /dev/sda' /dev/null")
+    ${pkgs.lib.optionalString (!portable) ''
+      # Check that updates preserve unrelated files on the ESP.
+      machine.succeed("echo 'ERASE /dev/sda' | script -qec 'multiboot install /dev/sda' /dev/null")
       machine.succeed("${pkgs.mtools}/bin/mcopy -i /dev/sda2 /etc/hostname ::KEEP.TXT")
       machine.succeed("sha256sum /dev/sda3 > /tmp/reference-data")
       machine.succeed("PATH=/empty ${installer}/bin/multiboot update /dev/sda")

@@ -1,47 +1,29 @@
-{ pkgs, efi, bios, tools }:
+{ pkgs, installer, bootAssets }:
 let
-  inherit (pkgs) lib;
-  bash = pkgs.bashNonInteractive;
-  components = with pkgs; [
-    bashNonInteractive coreutils diffutils util-linux systemdMinimal exfatprogs
-    dosfstools mtools acl attr bzip2 glibc gmp libarchive libxml2
-    ncurses openssl xz zlib zstd
-  ];
   sources = pkgs.runCommand "installer-sources" { } ''
-    mkdir -p "$out"/{licenses,sources}
-    ${lib.concatMapStringsSep "\n" (pkg: ''
-      (
-        name=${pkg.name}
-        mkdir "$name" "$out/licenses/$name"
-        cd "$name"
-        unpackFile ${pkg.src}
-        cp -r */ "$out/sources/$name"
-        cd "$out/sources/$name"
-        find . -maxdepth 2 -type f \( -iname 'copying*' -o -iname 'licen[cs]e*' \
-          -o -iname 'copyright*' -o -iname 'notice*' -o -name README \) \
-          -exec cp --parents -t "$out/licenses/$name" {} +
-        test -n "$(ls -A "$out/licenses/$name")"
-      )
-    '') components}
+    mkdir -p "$out/licenses"
+    cp -r ${installer.goModules} "$out/sources"
+    cd "$out/sources"
+    find . -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \
+      -o -iname 'copyright*' \) -exec install -Dm644 {} "$out/licenses/{}" \;
+    tar -xOf ${pkgs.go.src} go/LICENSE > "$out/licenses/Go-LICENSE"
   '';
 in {
   inherit sources;
   package = pkgs.runCommand "multiboot-linux-x86_64" {
-    nativeBuildInputs = [ pkgs.python3 pkgs.glibc.bin ];
+    nativeBuildInputs = [ pkgs.python3 ];
   } ''
     mkdir -p "$out" multiboot-linux-x86_64
     cd multiboot-linux-x86_64
-    export PATH=${lib.makeBinPath ([ bash ] ++ tools)}:$PATH
-    python3 ${./bundle.py}
-    # mtools loads these via iconv at runtime, outside the ELF dependency tree.
-    mkdir lib/gconv
-    gconv=${pkgs.glibc}/lib/gconv
-    cp "$gconv"/{IBM850,UTF-16}.so lib/gconv/
-    grep -hE 'IBM850|UTF-16' "$gconv"/gconv-modules{,.d/*.conf} > lib/gconv/gconv-modules
-    install -m755 ${./launch.sh} multiboot
-    cp ${../installer.sh} installer.sh
-    cp ${efi}/BOOTX64.EFI .
-    cp -r ${bios} bios
+    cp ${installer}/bin/multiboot .
+    python3 - <<'PY'
+    from pathlib import Path
+
+    binary = Path("multiboot").read_bytes()
+    for asset in Path("${bootAssets}").iterdir():
+        if asset.read_bytes() not in binary:
+            raise SystemExit(f"Missing embedded boot file: {asset.name}")
+    PY
     cp ${../README.md} README.md
     cp ${../LICENSE} LICENSE
     cp -r ${sources}/licenses .

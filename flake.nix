@@ -7,7 +7,7 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       windows = import ./windows { inherit pkgs; };
-      portable = import ./portable { inherit pkgs efi bios tools; };
+      portable = import ./portable { inherit pkgs bootAssets; installer = installer false; };
       grub = import ./grub { inherit pkgs; };
       biosGrub = import ./grub { inherit pkgs; package = pkgs.grub2; };
       bios = import ./grub/bios.nix { inherit pkgs initrds; grub = biosGrub; };
@@ -58,7 +58,7 @@
         pname = "multiboot";
         inherit version;
         src = ./installer;
-        vendorHash = "sha256-utO1W+0IceQg3W8W5FFW4s5cBZ0kMkl8ZkcYTrlWhbs=";
+        vendorHash = "sha256-Tufl9jyzpe4im1NE9PEZghCOxEZVZW1YCehz5Ibp1uk=";
         env.CGO_ENABLED = "0";
         tags = installerTags gui;
         ldflags = [ "-s" "-w" "-X main.version=${version}" ];
@@ -87,11 +87,7 @@
     in
     {
       checks.${system} = {
-        go-installer = import ./tests/installer.nix {
-          inherit pkgs;
-          installer = self.packages.${system}.go-installer;
-          reference = self.packages.${system}.default;
-        };
+        go-installer = self.checks.${system}.installer;
         installer = import ./tests/installer.nix {
           inherit pkgs initrds;
           installer = self.packages.${system}.default;
@@ -130,15 +126,7 @@
           cp ${pkgs.pkgsStatic.lvm2.src} sources/lvm2.tar.gz
           tar --sort=name --mtime=@1 --owner=0 --group=0 -czf "$out/upstream-sources.tar.gz" sources
         '';
-        default = pkgs.writeShellApplication {
-          name = "multiboot";
-          runtimeInputs = tools;
-          text = ''
-            export EFI=${efi}/BOOTX64.EFI
-            export BIOS=${bios}
-          ''
-          + builtins.readFile ./installer.sh;
-        };
+        default = self.packages.${system}.go-installer;
       };
       devShells.${system} = {
         boot = pkgs.mkShell {

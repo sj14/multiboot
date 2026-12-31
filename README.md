@@ -24,11 +24,11 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 - **Reproducible boot files.** For releases and changes to the boot code, two [CI jobs](.github/workflows/check.yml) independently build the UEFI and BIOS boot files and compare their SHA-256 checksums. CI also checks that the portable Linux archive contains the expected boot files, README and license.
 - **Updates that preserve your files.** The updater checks the drive layout before writing. [Automated tests](tests/installer.nix) verify that the entire data partition stays byte-for-byte identical after an update.
 
-## Prepare a drive without Nix
+## Prepare a drive
 
-Use an x86-64 Linux host with `/bin/sh`, running udev and kernel support for exFAT. The archive includes Bash, the disk utilities, their libraries and both boot loaders. No package installation or network connection is needed after downloading.
+Use an x86-64 Linux host with kernel support for exFAT. The archive contains a static Go CLI with both boot loaders embedded. No package installation or network connection is needed after downloading.
 
-Download `multiboot-linux-x86_64.tar.gz` and `SHA256SUMS` from the same trusted [GitHub release](https://github.com/sj14/multiboot/releases). Use an empty, private directory on a filesystem that supports symlinks and execution. Avoid `:` and `;` in the path. Keep the extracted directory together and protected from other users: you will run its contents as root. Verify that the archive reports `OK` before extracting it. Checksums detect corruption; trust in the release depends on GitHub and the publisher.
+Download `multiboot-linux-x86_64.tar.gz` and `SHA256SUMS` from the same trusted [GitHub release](https://github.com/sj14/multiboot/releases). Use an empty, private directory on a filesystem that allows execution. Keep the extracted directory protected from other users: you will run its contents as root. Verify that the archive reports `OK` before extracting it. Checksums detect corruption; trust in the release depends on GitHub and the publisher.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS

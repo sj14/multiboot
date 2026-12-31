@@ -15,7 +15,7 @@ def checks_for(path):
         return set()
     if path.startswith("releases/") and path.endswith(".md"):
         return set()
-    if path in {"installer.sh", "tests/installer.nix"}:
+    if path == "tests/installer.nix":
         return {"linux", "package"}
     if path in {"tests/windows.ps1", "tests/windows-install.ps1", "installer/internal/disk/storage.ps1"}:
         return {"windows"}
@@ -34,10 +34,10 @@ def checks_for(path):
         if name.endswith("_darwin"):
             return {"macos"}
         if name.endswith("_linux"):
-            return {"linux"}
+            return {"linux", "package"}
         if name.endswith("_unix"):
-            return {"linux", "macos"}
-        return PLATFORMS
+            return {"linux", "macos", "package"}
+        return PLATFORMS | {"package"}
     # Firmware, shared boot helpers, CI itself and unknown inputs are global.
     return ALL
 
