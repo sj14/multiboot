@@ -67,6 +67,14 @@ pkgs.testers.runNixOSTest {
     machine.succeed("cmp -n 512 /tmp/mbr /dev/sda && sha256sum -c /tmp/bios")
     machine.succeed("sfdisk --verify /dev/sda")
     ${pkgs.lib.optionalString (reference != null) ''
+      # Save the Go installer's updated stick before the Bash compatibility
+      # checks and destructive legacy-filesystem tests change it.
+      import gzip
+      import shutil
+
+      machine.succeed("sha256sum -c /tmp/before && blockdev --flushbufs /dev/sda")
+      with open("/tmp/usb.raw", "rb") as source_disk, gzip.open(machine.out_dir / "usb.img.gz", "wb", compresslevel=1) as snapshot:
+          shutil.copyfileobj(source_disk, snapshot, length=1024**2)
       machine.succeed("${reference}/bin/multiboot update /dev/sda")
     ''}
     machine.succeed("sha256sum -c /tmp/before")

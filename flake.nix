@@ -129,7 +129,7 @@
       };
       devShells.${system} = {
         boot = pkgs.mkShell {
-          packages = [ pkgs.qemu_kvm pkgs.python3 ];
+          packages = with pkgs; [ qemu_kvm python3 coreutils util-linux dosfstools exfatprogs ];
           OVMF = "${pkgs.OVMF.fd}/FV";
         };
         default = pkgs.mkShell {

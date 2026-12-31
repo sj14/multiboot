@@ -45,7 +45,16 @@ The installer writes the three partitions at fixed offsets and checks both GPT c
 
 The Go installer reads Linux sysfs for device identity, USB ancestry, partition layout and sizes. It checks `/proc/self/mountinfo`, `/proc/swaps` and sysfs holders before writing. Run it in the host mount namespace so these checks can see host mounts.
 
-Run `nix build --no-link .#checks.x86_64-linux.go-installer` with KVM to exercise installation and updates on a virtual USB disk.
+The Linux VM test saves the disk after the Go installer updates it and before the Bash compatibility checks. On a Linux host with KVM, run the following from the repository root to reproduce the installation and boot checks:
+
+```sh
+nix build .#checks.x86_64-linux.go-installer -o result-installed
+work=$(mktemp -d)
+gzip -dc result-installed/usb.img.gz > "$work/usb.img"
+nix develop .#boot -c env ACCEL=kvm python3 tests/installed.py "$work/usb.img" --expect-iso example.iso
+```
+
+CI uses [the same checks](tests/installed.py) for the updated Linux, Windows and macOS images. `sfdisk` checks GPT integrity and partition types. `fsck.fat -n` and `fsck.exfat -n` check temporary copies of the EFI and data partitions without mounting them. SeaBIOS and OVMF then boot the original image as a USB drive in QEMU snapshot mode. For the Linux image, GRUB must also find the test file `/isos/example.iso`. Omit `--expect-iso example.iso` for the other two images.
 
 ### Windows installer (experimental)
 
