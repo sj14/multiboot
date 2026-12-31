@@ -137,7 +137,9 @@ Keep the GRUB sector map, Debian hooks and integration tests. Let the distributi
 
 ## Build and test
 
-The [CI workflow](.github/workflows/check.yml) starts `build-boot-assets` and `linux-install` in parallel. The Linux VM tests build their own boot files. `reproducibility` compares those files with the independent reference build, and `package-linux` checks the boot files inside the exact portable archive tested in the VM. `grub-tests`, `windows-install` and `macos-install` reuse the reference files.
+The [CI workflow](.github/workflows/check.yml) selects jobs from the [changed paths](tests/ci_changes.py). Pushes compare the previous tip with the new one; pull requests compare against the merge base. Platform-specific installer changes run that platform's tests. Shared installer changes cover all three. README and license changes run the portable Linux VM and package checks because both files ship in the archive. Development notes alone skip builds. Tags, releases, unknown inputs and unavailable diffs select all checks.
+
+On a full run, `build-boot-assets` and `linux-install` start in parallel. The Linux VM tests build their own boot files. `reproducibility` compares those files with the independent reference build, and `package-linux` checks the boot files, README and license inside the exact portable archive tested in the VM. `grub-tests`, `windows-install` and `macos-install` reuse the reference files.
 
 Each platform's `*-install` job includes its disk safety checks and uploads the updated disk for its own `*-boot` job. If a boot fails, the job saves the serial log as `linux-boot-log`, `windows-boot-log` or `macos-boot-log`. A tagged release requires all three boot jobs, `grub-tests`, `reproducibility` and `package-linux` to pass.
 

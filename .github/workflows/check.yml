@@ -7,7 +7,31 @@ on:
 permissions:
   contents: read
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.select.outputs.linux }}
+      windows: ${{ steps.select.outputs.windows }}
+      macos: ${{ steps.select.outputs.macos }}
+      grub: ${{ steps.select.outputs.grub }}
+      package: ${{ steps.select.outputs.package }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 tests/ci_changes_test.py
+      - id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 tests/ci_changes.py
+
   build-boot-assets:
+    needs: changes
+    if: needs.changes.outputs.windows == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.grub == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -26,6 +50,8 @@ jobs:
 
   # Build independently of the reference runner for the reproducibility check.
   linux-install:
+    needs: changes
+    if: needs.changes.outputs.linux == 'true' || needs.changes.outputs.package == 'true'
     runs-on: ubuntu-latest
     env:
       PLATFORM: linux
@@ -55,8 +81,18 @@ jobs:
         run: |
           nix copy --from "file://$RUNNER_TEMP/nix-dependencies" --no-check-sigs "$TARGET" ||
             echo "::warning::Could not restore Nix dependencies; Nix will build missing paths"
-      - name: Test Go, Bash and portable installers in Linux VMs
-        run: nix flake check -L
+      - name: Test affected installers in Linux VMs
+        env:
+          LINUX: ${{ needs.changes.outputs.linux }}
+          PACKAGE: ${{ needs.changes.outputs.package }}
+        run: |
+          if [[ "$LINUX" == true && "$PACKAGE" == true ]]; then
+            nix flake check -L
+          elif [[ "$LINUX" == true ]]; then
+            nix build .#checks.x86_64-linux.go-installer --no-link -L
+          else
+            nix build .#checks.x86_64-linux.portable --no-link -L
+          fi
       - name: Export only the tested build dependencies
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.nix-cache.outputs.cache-hit != 'true'
         id: export-cache
@@ -72,10 +108,12 @@ jobs:
           path: ${{ runner.temp }}/nix-dependencies
         continue-on-error: true
       - name: Export the updated Go installer disk
+        if: needs.changes.outputs.linux == 'true'
         run: |
           nix build .#checks.x86_64-linux.go-installer -o result-installed
           gzip -dc result-installed/usb.img.gz > usb.img
       - &upload-disk
+        if: needs.changes.outputs[env.PLATFORM] == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.PLATFORM }}-disk
@@ -95,10 +133,12 @@ jobs:
           path: linux-checksums
           if-no-files-found: error
       - name: Export the portable archive tested in the VM
+        if: needs.changes.outputs.package == 'true'
         run: |
           nix build .#portable -o result-portable
           cp result-portable/multiboot-linux-x86_64.tar.gz .
       - uses: actions/upload-artifact@v7
+        if: needs.changes.outputs.package == 'true'
         with:
           name: linux-portable
           path: multiboot-linux-x86_64.tar.gz
@@ -106,7 +146,8 @@ jobs:
           if-no-files-found: error
 
   windows-install:
-    needs: build-boot-assets
+    needs: [changes, build-boot-assets]
+    if: needs.changes.outputs.windows == 'true'
     runs-on: windows-2025
     timeout-minutes: 24
     env:
@@ -128,7 +169,8 @@ jobs:
       - *upload-disk
 
   macos-install:
-    needs: build-boot-assets
+    needs: [changes, build-boot-assets]
+    if: needs.changes.outputs.macos == 'true'
     runs-on: macos-latest
     timeout-minutes: 15
     env:
@@ -150,7 +192,8 @@ jobs:
       - *upload-disk
 
   linux-boot:
-    needs: linux-install
+    needs: [changes, linux-install]
+    if: needs.changes.outputs.linux == 'true'
     runs-on: ubuntu-latest
     env:
       PLATFORM: linux
@@ -193,7 +236,8 @@ jobs:
     steps: *boot-steps
 
   grub-tests:
-    needs: build-boot-assets
+    needs: [changes, build-boot-assets]
+    if: needs.changes.outputs.grub == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -235,10 +279,14 @@ jobs:
         run: sha256sum --check ../linux-checksums
 
   package-linux:
-    needs: [build-boot-assets, linux-install]
+    needs: [changes, linux-install]
+    if: needs.changes.outputs.package == 'true'
     runs-on: ubuntu-latest
     steps:
-      - *download-reference
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-checksums
       - uses: actions/download-artifact@v8
         with:
           name: linux-portable
@@ -246,9 +294,13 @@ jobs:
       - name: Package the tested Linux installer
         working-directory: release
         run: |
-          tar -xOzf multiboot-linux-x86_64.tar.gz multiboot-linux-x86_64/BOOTX64.EFI | cmp - ../reference/BOOTX64.EFI
+          tar -xOzf multiboot-linux-x86_64.tar.gz multiboot-linux-x86_64/BOOTX64.EFI > "$RUNNER_TEMP/BOOTX64.EFI"
           for file in mbr.bin core.img BIOS.TAR; do
-            tar -xOzf multiboot-linux-x86_64.tar.gz "multiboot-linux-x86_64/bios/$file" | cmp - "../reference/$file"
+            tar -xOzf multiboot-linux-x86_64.tar.gz "multiboot-linux-x86_64/bios/$file" > "$RUNNER_TEMP/$file"
+          done
+          (cd "$RUNNER_TEMP" && sha256sum --check "$GITHUB_WORKSPACE/linux-checksums")
+          for file in README.md LICENSE; do
+            tar -xOzf multiboot-linux-x86_64.tar.gz "multiboot-linux-x86_64/$file" | cmp - "../$file"
           done
           sha256sum multiboot-linux-x86_64.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@v7
