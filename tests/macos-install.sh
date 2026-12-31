@@ -21,9 +21,13 @@ printf 'multiboot-disposable-image' | dd of="$image" conv=notrunc
 
 attach() {
     local node
-    node=$(sudo hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage -plist "$image" |
-        plutil -extract system-entities.0.dev-entry raw -)
-    [[ "$node" =~ ^/dev/disk[0-9]+$ ]]
+    # hdiutil can list a partition before the whole disk.
+    node=$(sudo hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage "$image" |
+        awk '$1 ~ /^\/dev\/disk[0-9]+$/ { print $1 }')
+    if ! [[ "$node" =~ ^/dev/disk[0-9]+$ ]]; then
+        echo "Expected one whole disk from hdiutil, got: $node" >&2
+        exit 1
+    fi
     disk=$node
     diskutil list "$disk"
 }
@@ -52,7 +56,10 @@ run update
 detach
 attach
 sudo diskutil mount -mountPoint "$work/data" "${disk}s3"
-[[ "$(cat "$sentinel")" == 'keep me' ]]
+if [[ "$(cat "$sentinel")" != 'keep me' ]]; then
+    echo 'Update lost the exFAT test file' >&2
+    exit 1
+fi
 detach
 if [[ $# -eq 1 ]]; then
     cp -n "$image" "$1"

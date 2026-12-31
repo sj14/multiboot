@@ -55,7 +55,7 @@ jobs:
           if-no-files-found: error
   macos-install:
     needs: independent
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -77,25 +77,29 @@ jobs:
           path: usb.img
           retention-days: 1
           if-no-files-found: error
-  native-boot:
-    needs: [windows-install, macos-install]
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [windows, macos]
+  windows-boot:
+    needs: windows-install
     runs-on: ubuntu-latest
-    steps:
+    env:
+      PLATFORM: windows
+    steps: &boot-steps
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ matrix.platform }}-disk
-      - name: Boot the ${{ matrix.platform }} drive with SeaBIOS and OVMF
+          name: ${{ env.PLATFORM }}-disk
+      - name: Boot the prepared drive with SeaBIOS and OVMF
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           for firmware in bios uefi; do
             nix develop .#boot -c env ACCEL=kvm FIRMWARE="$firmware" PYTHONPATH=tests python3 -c 'from check import boot; boot(None, None, usb=True)'
           done
+  macos-boot:
+    needs: macos-install
+    runs-on: ubuntu-latest
+    env:
+      PLATFORM: macos
+    steps: *boot-steps
   check:
     needs: independent
     runs-on: ubuntu-latest

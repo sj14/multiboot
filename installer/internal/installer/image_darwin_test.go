@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/sj14/multiboot/installer/internal/disk"
+	"golang.org/x/sys/unix"
 )
 
 func TestMacInstall(t *testing.T) {
@@ -59,6 +60,15 @@ func TestMacInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
+	raw := "/dev/r" + filepath.Base(path)
+	fd, err := unix.Open(raw, unix.O_RDWR|unix.O_EXLOCK|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
+	if err == nil {
+		unix.Close(fd)
+		t.Fatal("second exclusive writer was accepted")
+	}
+	if !errors.Is(err, unix.EBUSY) && !errors.Is(err, unix.EWOULDBLOCK) {
+		t.Fatalf("unexpected exclusive open failure: %v", err)
+	}
 	if action == "install" {
 		var sector [disk.SectorSize]byte
 		if _, err := d.ReadAt(sector[:], 0); err != nil || !bytes.HasPrefix(sector[:], []byte("multiboot-disposable-image")) {
