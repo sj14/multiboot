@@ -1,6 +1,6 @@
 # Multiboot
 
-Boot Linux ISOs on x86-64 computers with UEFI or legacy BIOS using the same USB drive. Experimental Windows 11 Setup requires UEFI and exFAT. Once the drive is prepared, use any file manager to add or remove images. The target needs no installed OS. See [test results](COMPATIBILITY.md) before relying on it.
+Boot Linux ISOs on x86-64 (UEFI or legacy BIOS) and ARM64 (UEFI, experimental) using the same USB drive. Experimental Windows 11 Setup requires x86-64 UEFI and exFAT. Once the drive is prepared, use any file manager to add or remove images. The target needs no installed OS. See [test results](COMPATIBILITY.md) before relying on it.
 
 Use a removable USB drive of at least 1 GiB with 512-byte logical sectors. The installer creates three GPT partitions and uses the remaining space after the two boot partitions for `MBDATA`. Older two-partition prototypes require a backup and a fresh installation. Secure Boot and 32-bit-only CPUs are unsupported. Some older BIOS implementations cannot boot GPT USB drives.
 
@@ -10,11 +10,11 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 
 | Feature | Multiboot | Ventoy |
 | --- | --- | --- |
-| [Drive preparation](https://www.ventoy.net/en/doc_start.html) | x86-64 Linux command line | Windows or Linux, graphical or command line |
+| [Drive preparation](https://www.ventoy.net/en/doc_start.html) | Linux x86-64; [ARM64 from source](DEVELOPMENT.md) | Windows or Linux, graphical or command line |
 | Bootable files | Linux ISOs and experimental Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
 | UEFI (x86-64) | Linux and Windows 11 Setup | Supported |
 | Legacy BIOS | Linux only | Supported |
-| Other architectures | Unsupported | IA32, ARM64 and MIPS64EL UEFI |
+| Other architectures | ARM64 UEFI, native Linux boot only | IA32, ARM64 and MIPS64EL UEFI |
 | Secure Boot | Unsupported | Supported on 32-bit and 64-bit x86 UEFI |
 | Partition layout | GPT with exFAT data partition | MBR or GPT with exFAT by default and other filesystem options |
 
@@ -26,7 +26,7 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 
 ## Prepare a drive
 
-Use an x86-64 Linux host with kernel support for exFAT. The archive contains a static Go CLI with both boot loaders embedded. No package installation or network connection is needed after downloading.
+Use an x86-64 Linux host with kernel support for exFAT. The archive contains a static Go CLI with all three boot loaders embedded. No package installation or network connection is needed after downloading.
 
 Download `multiboot-linux-x86_64.tar.gz` and `SHA256SUMS` from the same trusted [GitHub release](https://github.com/sj14/multiboot/releases). Use an empty, private directory on a filesystem that allows execution. Keep the extracted directory protected from other users: you will run its contents as root. Verify that the archive reports `OK` before extracting it. Checksums detect corruption; trust in the release depends on GitHub and the publisher.
 
@@ -59,6 +59,8 @@ Continue with **Boot an ISO**.
 
 ## Boot an ISO
 
+**ARM64:** Use a generic ARM64 UEFI machine and an ARM64 Linux ISO that supports native GRUB loopback boot from exFAT. The menu lists all ISOs regardless of architecture. Choose the matching image. Assisted boot, Windows Setup and Apple Silicon are unsupported on ARM64.
+
 1. Verify the ISO against its publisher's checksums or signatures. Selecting an image runs code from it with full access to the machine.
 2. Copy the file to `MBDATA/isos/` directly. Use a simple name such as `ubuntu.iso` with a lowercase extension and no spaces. Use only ASCII letters, digits, dots, underscores, `+` and `-`. Eject safely.
 3. On a machine with Secure Boot disabled, select the USB drive in the firmware boot menu. Choose the ISO. If prompted, wait three seconds for assisted boot or press Esc for native boot. Choose an entry in the ISO menu.
@@ -75,7 +77,7 @@ The tested German Windows 11 image reached Setup, and DISM read the edition list
 
 **Older ext4 drives:** The updater refuses these drives. To migrate, back up all files and verify the backup before performing a fresh installation. Restore your files afterwards.
 
-Updating both boot loaders preserves your ISOs and the existing filesystem. Keep the drive connected and the computer powered on until the update finishes. An interrupted update can leave the drive unbootable.
+Updating the boot loaders adds ARM64 UEFI support and preserves your ISOs and the existing filesystem. Keep the drive connected and the computer powered on until the update finishes. An interrupted update can leave the drive unbootable.
 
 Download, verify and extract the new release [as above](#prepare-a-drive-without-nix). Back up the drive, disable automount and unmount all its partitions. From the extracted directory, identify the USB disk:
 

@@ -29,7 +29,7 @@ On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a singl
 
 Append `-cli` to any platform package name for a smaller executable without the GUI. For example, `nix build .#installer-linux-amd64-cli -o result-cli` builds a statically linked Linux CLI. The combined Linux binary uses the Nix dynamic loader and glibc even for CLI commands. Only the GUI needs a graphical session. Keep the Nix store dependencies available.
 
-Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. The embedded boot loaders still target x86-64 PCs.
+Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. All installers embed x86 BIOS, x86-64 UEFI and ARM64 UEFI boot files. Copy `result-linux-arm64/bin/multiboot` to a glibc-based ARM64 Linux host. The `installer-linux-arm64-cli` build is static. CI runs both with `--version` under QEMU user emulation.
 
 ```sh
 nix build .#installer-linux-arm64 -o result-linux-arm64
@@ -57,7 +57,7 @@ gzip -dc result-installed/usb.img.gz > "$work/usb.img"
 nix develop .#boot -c env ACCEL=kvm python3 tests/installed.py "$work/usb.img" --expect-iso example.iso
 ```
 
-CI uses [the same checks](tests/installed.py) for the updated Linux, Windows and macOS images. `sfdisk` checks GPT integrity and partition types. `fsck.fat -n` and `fsck.exfat -n` check temporary copies of the EFI and data partitions without mounting them. SeaBIOS and OVMF then boot the original image as a USB drive in QEMU snapshot mode. For the Linux image, GRUB must also find the test file `/isos/example.iso`. Omit `--expect-iso example.iso` for the other two images.
+CI uses [the same checks](tests/installed.py) for the updated Linux, Windows and macOS images. `sfdisk` checks GPT integrity and partition types. `fsck.fat -n` and `fsck.exfat -n` check temporary copies of the EFI and data partitions without mounting them. SeaBIOS, OVMF and AAVMF then boot the original image as a USB drive in QEMU snapshot mode. For the Linux image, GRUB must also find the test file `/isos/example.iso`. Omit `--expect-iso example.iso` for the other two images.
 
 ### Windows installer (experimental)
 
@@ -148,13 +148,15 @@ Each platform's `*-install` job includes its disk safety checks and uploads the 
 
 Only `linux-install` restores the GitHub Actions Nix cache. Its key is the Nix store path of `.#ci-dependencies`, which groups the patched BIOS and EFI GRUB builds, the initramfs and the WinPE launcher. Changes to their Nix inputs select a new key. Only pushes to `main` populate the cache after the VM tests pass. Tag builds skip it. The unsigned import is restricted to that local cache and the requested dependency closure. Firmware images, installers and test results are rebuilt on fresh runners. `build-boot-assets` always builds the reference independently.
 
-`nix build .#bios` builds GRUB for `i386-pc`. The [embedding script](grub/embed.py) sets the boot sector and contiguous core block list for the BIOS partition at LBA 2048. The core opens `BIOS.TAR` on the EFI partition for modules, the shared GRUB menu and the supplemental initramfs. The Windows module is EFI-only. The menu tests boot each image with SeaBIOS and OVMF. For a BIOS live test, prefix the Linux live test command below with `FIRMWARE=bios`.
+`nix build .#bios` builds GRUB for `i386-pc`. The [embedding script](grub/embed.py) sets the boot sector and contiguous core block list for the BIOS partition at LBA 2048. The core opens `BIOS.TAR` on the EFI partition for modules, the shared GRUB menu and the supplemental initramfs. The Windows module requires x86-64 UEFI. For a BIOS live test, prefix the Linux live test command below with `FIRMWARE=bios`.
 
-`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. Nix builds GRUB from source with the [Linux](grub/mbconfig.c) and [Windows](grub/mbwindows.c) modules. It embeds the pinned nixpkgs build of iPXE wimboot and a [WinPE launcher](windows/setup.c) cross-compiled with MinGW-w64. The EFI file embeds one supplemental CPIO archive built from [initrd](initrd) with musl. Inspect it with `nix build .#initrds` and `cpio -it < result/multiboot.cpio`. The development shell includes util-linux, udev tools, dosfstools, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
+`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. For `BOOTX64.EFI`, Nix builds GRUB from source with the [Linux](grub/mbconfig.c) and [Windows](grub/mbwindows.c) modules. It embeds the pinned nixpkgs build of iPXE wimboot and a [WinPE launcher](windows/setup.c) cross-compiled with MinGW-w64. The EFI file embeds one supplemental CPIO archive built from [initrd](initrd) with musl. Inspect it with `nix build .#initrds` and `cpio -it < result/multiboot.cpio`. The development shell includes util-linux, udev tools, dosfstools, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
 
 The [exFAT patch](grub/extents.patch) lets GRUB report data runs through its read hook without reading the ISO payload. Only the patched exFAT driver supports this use of a null buffer. Review both contiguous and FAT-chain reads when updating GRUB. [mbmap.c](grub/mbmap.c) exposes `(proc)/multiboot.map` while the assisted menu runs. Each line contains a partition-relative start sector and sector count in 512-byte units. GRUB's `newc` loader passes the map to Linux at boot, so it is absent from the static CPIO archive.
 
-The synthetic tests use KVM in CI. For each firmware (SeaBIOS and OVMF), `tests/check.py` boots the first ISO from removable xHCI USB storage through menu selection. The remaining menu and sector-map cases attach the same disk layout via VirtIO. This keeps OVMF USB enumeration failures isolated to the USB test. Live boots still use USB. On failure, CI saves serial and QEMU output in `grub-boot-log`. Set `BOOT_LOG` to an absolute file path to collect the same output locally.
+For `BOOTAA64.EFI`, the host `grub-mkstandalone` uses the pinned ARM64 GRUB modules from nixpkgs. Building on x86-64 requires those packages in the Nix binary cache or an ARM64 builder. The ARM64 loader uses native ISO configuration only, since the supplemental archive contains x86-64 executables.
+
+The synthetic tests use KVM for x86 and QEMU software emulation for ARM64. For each firmware (SeaBIOS, OVMF and AAVMF), `tests/check.py` boots the first ISO from removable xHCI USB storage through menu selection. The remaining menu and sector-map cases attach the same disk layout via VirtIO. This keeps OVMF USB enumeration failures isolated to the USB test. Live boots still use USB. On failure, CI saves serial and QEMU output in `grub-boot-log`. Set `BOOT_LOG` to an absolute file path to collect the same output locally.
 
 To check a fragmented ISO crossing the 4 GiB boundary, use a temporary filesystem that supports sparse files and append `--large` to the `tests/extents.py` command.
 

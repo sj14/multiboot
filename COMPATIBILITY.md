@@ -1,6 +1,12 @@
 # Compatibility
 
-The boot tests below use QEMU x86-64, a single emulated USB drive, no network and no internal disk. A successful boot means the live environment or installer started. Real hardware and other versions need separate testing.
+## ARM64 UEFI (AAVMF, experimental)
+
+QEMU `virt` booted a synthetic ISO from an emulated USB drive through `BOOTAA64.EFI` to an ARM64 Linux kernel and BusyBox userspace. Distribution ISOs and physical ARM64 machines remain unverified. GRUB exports `iso_path` and prefers `/boot/grub/loopback.cfg`. The distribution must locate the ISO itself if it needs more files after starting Linux.
+
+## x86-64
+
+The following boot tests use QEMU x86-64, a single emulated USB drive, no network and no internal disk. A successful boot means the live environment or installer started. Real hardware and other versions need separate testing.
 
 ## UEFI (OVMF)
 

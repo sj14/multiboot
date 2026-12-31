@@ -203,7 +203,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: ${{ env.PLATFORM }}-disk
-      - name: Verify GPT, FAT32 and exFAT, then boot with SeaBIOS and OVMF
+      - name: Verify GPT, FAT32 and exFAT, then boot with SeaBIOS, OVMF and AAVMF
         env:
           BOOT_LOG: ${{ runner.temp }}/boot.log
         run: |
