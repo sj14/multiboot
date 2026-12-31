@@ -24,10 +24,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
       - run: |
-          nix build .#efi
-          nix build .#bios -o result-bios
+          nix build .#boot-assets
           mkdir reference
-          cp result/BOOTX64.EFI result-bios/{mbr.bin,core.img,BIOS.TAR} reference/
+          cp result/{BOOTX64.EFI,mbr.bin,core.img,BIOS.TAR,esp.gz} reference/
       - uses: actions/upload-artifact@v7
         with:
           name: reference

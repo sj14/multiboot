@@ -36,6 +36,15 @@
       ];
       version = self.shortRev or self.dirtyShortRev or "dev";
       installerTags = gui: [ "bootassets" ] ++ pkgs.lib.optional gui "gui";
+      bootAssets = pkgs.runCommand "multiboot-boot-assets" {} ''
+        mkdir "$out"
+        cp ${bios}/{core.img,mbr.bin,BIOS.TAR} ${efi}/BOOTX64.EFI "$out/"
+        truncate -s 256M esp.img
+        ${pkgs.dosfstools}/bin/mkfs.vfat --invariant -F 32 -n MULTIBOOT esp.img
+        export SOURCE_DATE_EPOCH=1700000000
+        ${pkgs.mtools}/bin/mmd -i esp.img ::EFI ::EFI/BOOT
+        gzip -n -c esp.img > "$out/esp.gz"
+      '';
       installer = gui: pkgs.buildGoModule {
         pname = "multiboot";
         inherit version;
@@ -45,14 +54,7 @@
         tags = installerTags gui;
         ldflags = [ "-s" "-w" "-X main.version=${version}" ];
         preBuild = ''
-          boot=internal/installer/boot
-          mkdir -p "$boot"
-          cp ${bios}/{core.img,mbr.bin,BIOS.TAR} ${efi}/BOOTX64.EFI "$boot/"
-          truncate -s 256M esp.img
-          ${pkgs.dosfstools}/bin/mkfs.vfat --invariant -F 32 -n MULTIBOOT esp.img
-          export SOURCE_DATE_EPOCH=1700000000
-          ${pkgs.mtools}/bin/mmd -i esp.img ::EFI ::EFI/BOOT
-          gzip -n -c esp.img > "$boot/esp.gz"
+          cp -r ${bootAssets} internal/installer/boot
         '';
       };
       crossInstaller = os: arch: gui:
@@ -93,6 +95,7 @@
       };
       packages.${system} = {
         go-installer = self.packages.${system}.installer-linux-amd64;
+        boot-assets = bootAssets;
         installer-gui = self.packages.${system}.installer-linux-amd64;
         installer-linux-amd64 = installer true;
         installer-linux-amd64-cli = installer false;
