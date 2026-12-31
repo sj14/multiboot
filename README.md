@@ -4,6 +4,8 @@ Boot Linux ISOs on x86-64 (UEFI or legacy BIOS) and ARM64 (UEFI, experimental) u
 
 Use a removable USB drive of at least 1 GiB with 512-byte logical sectors. The installer creates three GPT partitions and uses the remaining space after the two boot partitions for `MBDATA`. Older two-partition prototypes require a backup and a fresh installation. Secure Boot and 32-bit-only CPUs are unsupported. Some older BIOS implementations cannot boot GPT USB drives.
 
+![Multiboot installer on Linux with an example USB drive selected and the Install and Update buttons enabled](installer.png)
+
 ## Multiboot and Ventoy compared
 
 Both tools let you copy ISOs to a prepared drive and choose one at boot. Multiboot lists `.iso` files directly inside `/isos/`. [Ventoy](https://www.ventoy.net/en/index.html) searches all folders and subfolders on the data partition by default and lets you configure where it looks.
