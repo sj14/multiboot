@@ -6,27 +6,30 @@ Use a removable USB drive of at least 1 GiB with 512-byte logical sectors. The i
 
 ## Multiboot and Ventoy compared
 
-Both tools let you copy ISOs to a prepared drive and choose one at boot. Multiboot looks only in `/isos/`, so you can keep other ISOs elsewhere on the drive without adding them to the boot menu. [Ventoy](https://www.ventoy.net/en/index.html) scans all folders by default and lets you configure where it looks.
+Both tools let you copy ISOs to a prepared drive and choose one at boot. Multiboot lists `.iso` files directly inside `/isos/`. [Ventoy](https://www.ventoy.net/en/index.html) searches all folders and subfolders on the data partition by default and lets you configure where it looks.
 
 | Feature | Multiboot | Ventoy |
 | --- | --- | --- |
-| [Drive preparation](https://www.ventoy.net/en/doc_start.html) | Linux x86-64; [ARM64 from source](DEVELOPMENT.md) | Windows or Linux, graphical or command line |
+| Installer platforms | [Linux and macOS](DEVELOPMENT.md#go-installer) (x86-64 and ARM64), [Windows](DEVELOPMENT.md#windows-installer-experimental) (x86-64, experimental) | [Windows and Linux](https://www.ventoy.net/en/doc_start.html) |
+| Installer interfaces | Combined GUI and CLI, or CLI only | GUI and CLI |
 | Bootable files | Linux ISOs and experimental Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
 | UEFI (x86-64) | Linux and Windows 11 Setup | Supported |
 | Legacy BIOS | Linux only | Supported |
-| Other architectures | ARM64 UEFI, assisted and native Linux boot | IA32, ARM64 and MIPS64EL UEFI |
-| Secure Boot | Unsupported | Supported on 32-bit and 64-bit x86 UEFI |
+| Other architectures | ARM64 UEFI (experimental), assisted and native Linux boot | IA32, ARM64 and MIPS64EL UEFI |
+| Secure Boot | Unsupported | [IA32 and x86-64 UEFI](https://www.ventoy.net/en/doc_secure.html) |
 | Partition layout | GPT with exFAT data partition | MBR or GPT with exFAT by default and other filesystem options |
 
 ### Why choose Multiboot?
 
-- **Boot files you can inspect and rebuild.** Multiboot keeps no precompiled boot loaders in this repository. You can build GRUB, wimboot and the Multiboot helpers from source using [pinned dependencies](flake.lock).
+- **Boot files you can inspect and rebuild.** Multiboot keeps no precompiled boot loaders in this repository. The build uses [pinned dependencies](flake.lock) for GRUB, wimboot and the Multiboot helpers.
 - **Reproducible boot files.** For releases and changes to the boot code, two [CI jobs](.github/workflows/check.yml) independently build the UEFI and BIOS boot files and compare their SHA-256 checksums. CI also checks that the portable Linux archive contains the expected boot files, README and license.
 - **Updates that preserve your files.** The updater checks the drive layout before writing. [Automated tests](tests/installer.nix) verify that the entire data partition stays byte-for-byte identical after an update.
 
 ## Prepare a drive
 
-Use an x86-64 Linux host with kernel support for exFAT. The archive contains a static Go CLI with all three boot loaders embedded. No package installation or network connection is needed after downloading.
+The [combined installer](DEVELOPMENT.md#go-installer) opens the GUI when launched without arguments in a desktop session as a regular user. Pass a command such as `list` to use the CLI. The smaller CLI-only build has no graphical interface.
+
+The instructions below use the **Linux x86-64 CLI archive**. Its single static executable includes all three boot loaders, so you can prepare a drive for an ARM64 UEFI machine on an x86-64 PC.
 
 Download `multiboot-linux-x86_64.tar.gz` and `SHA256SUMS` from the same trusted [GitHub release](https://github.com/sj14/multiboot/releases). Use an empty, private directory on a filesystem that allows execution. Keep the extracted directory protected from other users: you will run its contents as root. Verify that the archive reports `OK` before extracting it. Checksums detect corruption; trust in the release depends on GitHub and the publisher.
 
@@ -44,7 +47,7 @@ For a previously prepared drive, skip to [Update](#update).
 **Initial installation erases the entire selected disk.** Back it up, disconnect unrelated removable drives, disable automount and unmount all partitions on the target. Use a normal host session. Only removable USB disks named `/dev/sdX` are supported. Check the model, serial, size and mount points:
 
 ```sh
-./bin/lsblk -o NAME,MODEL,SERIAL,SIZE,TRAN,RM,MOUNTPOINTS
+./multiboot list
 ```
 
 The exFAT filesystem lets you manage ISOs from Linux, Windows and macOS.
@@ -59,7 +62,7 @@ Continue with **Boot an ISO**.
 
 ## Boot an ISO
 
-**ARM64:** Use a generic ARM64 UEFI machine and an ARM64 Linux ISO. As on x86, press Esc at the three-second prompt to skip assisted boot. The menu lists all ISOs regardless of architecture. Choose the matching image. Windows Setup on ARM64 and Apple Silicon are unsupported.
+**ARM64:** Choose an ARM64 Linux ISO on a generic ARM64 UEFI machine. The menu lists images for all architectures. A Mac with Apple Silicon can prepare the drive, but booting it on Apple Silicon is unsupported.
 
 1. Verify the ISO against its publisher's checksums or signatures. Selecting an image runs code from it with full access to the machine.
 2. Copy the file to `MBDATA/isos/` directly. Use a simple name such as `ubuntu.iso` with a lowercase extension and no spaces. Use only ASCII letters, digits, dots, underscores, `+` and `-`. Eject safely.
@@ -79,10 +82,10 @@ The tested German Windows 11 image reached Setup, and DISM read the edition list
 
 Updating the boot loaders adds ARM64 UEFI support and preserves your ISOs and the existing filesystem. Keep the drive connected and the computer powered on until the update finishes. An interrupted update can leave the drive unbootable.
 
-Download, verify and extract the new release [as above](#prepare-a-drive-without-nix). Back up the drive, disable automount and unmount all its partitions. From the extracted directory, identify the USB disk:
+Download, verify and extract the new release [as above](#prepare-a-drive). Back up the drive, disable automount and unmount all its partitions. From the extracted directory, identify the USB disk:
 
 ```sh
-./bin/lsblk -o NAME,MODEL,SERIAL,SIZE,TRAN,RM,MOUNTPOINTS
+./multiboot list
 ```
 
 Replace `/dev/sdX` with the whole USB disk after checking its model, serial number and size:
