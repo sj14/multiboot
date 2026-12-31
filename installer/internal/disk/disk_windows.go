@@ -93,19 +93,38 @@ func describeDisk(path string) (Drive, bool, error) {
 	if !removableUSB(desc) {
 		return Drive{}, false, nil
 	}
+	d, err := identify(h, path, desc)
+	if err != nil {
+		d.Unavailable = err.Error()
+	}
+	return d, true, nil
+}
+
+func identify(h windows.Handle, path string, desc []byte) (Drive, error) {
 	d := Drive{
-		Target:      Target{Path: path},
-		Model:       descriptorText(desc, 16),
-		Serial:      descriptorText(desc, 24),
-		Unavailable: "installation disabled in preview",
+		Target: Target{Path: path},
+		Model:  descriptorText(desc, 16),
+		Serial: descriptorText(desc, 24),
 	}
 	geometry, err := diskGeometry(h)
 	if err != nil {
-		d.Unavailable = err.Error()
-	} else {
-		d.Bytes = binary.LittleEndian.Uint64(geometry[24:])
+		return d, err
 	}
-	return d, true, nil
+	d.Bytes = binary.LittleEndian.Uint64(geometry[24:])
+	if binary.LittleEndian.Uint32(geometry[20:]) != SectorSize || d.Bytes < 1<<30 || d.Bytes > 1<<63-1 {
+		return d, fmt.Errorf("requires at least 1 GiB and 512-byte logical sectors")
+	}
+	const ioctlStorageGetDeviceNumberEx = 0x2d1084
+	id, err := query(h, ioctlStorageGetDeviceNumberEx, nil, 0, 40)
+	if err != nil {
+		return d, fmt.Errorf("reading device identity: %w", err)
+	}
+	number := binary.LittleEndian.Uint32(id[16:])
+	if path != fmt.Sprintf(`\\.\PhysicalDrive%d`, number) || bytes.Equal(id[20:36], make([]byte, 16)) {
+		return d, fmt.Errorf("cannot verify physical drive identity")
+	}
+	d.Sequence = fmt.Sprintf("%x-%d", id[20:36], d.Bytes)
+	return d, nil
 }
 
 func removableUSB(desc []byte) bool {

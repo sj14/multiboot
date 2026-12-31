@@ -45,11 +45,15 @@ func prepare(target disk.Target, confirm func(string) error) error {
 		return err
 	}
 	defer d.Close()
+	return apply(d, confirm == nil)
+}
+
+func apply(d disk.Device, update bool) error {
 	l, err := newLayout(d, d.Size())
 	if err != nil {
 		return err
 	}
-	if confirm != nil {
+	if !update {
 		if err := l.format(); err != nil {
 			return fmt.Errorf("formatting: %w", err)
 		}
@@ -57,7 +61,7 @@ func prepare(target disk.Target, confirm func(string) error) error {
 	if err := l.verifyGPT(); err != nil {
 		return err
 	}
-	if confirm == nil {
+	if update {
 		expected := []disk.Extent{
 			{Start: l.bios.start, Size: l.bios.size},
 			{Start: l.esp.start, Size: l.esp.size},
@@ -67,13 +71,13 @@ func prepare(target disk.Target, confirm func(string) error) error {
 			return err
 		}
 	}
-	if err := l.checkVolumes(confirm == nil); err != nil {
+	if err := l.checkVolumes(update); err != nil {
 		return err
 	}
 	if err := l.writeBoot(); err != nil {
 		return fmt.Errorf("writing boot files: %w", err)
 	}
-	if confirm != nil {
+	if !update {
 		if err := d.Refresh(); err != nil {
 			return err
 		}
