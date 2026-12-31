@@ -137,6 +137,10 @@ Keep the GRUB sector map, Debian hooks and integration tests. Let the distributi
 
 ## Build and test
 
+The [CI workflow](.github/workflows/check.yml) starts `build-boot-assets` and `linux-install` in parallel. The Linux VM tests build their own boot files. `reproducibility` compares those files with the independent reference build, and `package-linux` checks the boot files inside the exact portable archive tested in the VM. `grub-tests`, `windows-install` and `macos-install` reuse the reference files.
+
+Each platform's `*-install` job includes its disk safety checks and uploads the updated disk for its own `*-boot` job. If a boot fails, the job saves the serial log as `linux-boot-log`, `windows-boot-log` or `macos-boot-log`. A tagged release requires all three boot jobs, `grub-tests`, `reproducibility` and `package-linux` to pass.
+
 `nix build .#bios` builds GRUB for `i386-pc`. The [embedding script](grub/embed.py) sets the boot sector and contiguous core block list for the BIOS partition at LBA 2048. The core opens `BIOS.TAR` on the EFI partition for modules, the shared GRUB menu and the supplemental initramfs. The Windows module is EFI-only. The menu tests boot each image with SeaBIOS and OVMF. For a BIOS live test, prefix the Linux live test command below with `FIRMWARE=bios`.
 
 `flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. Nix builds GRUB from source with the [Linux](grub/mbconfig.c) and [Windows](grub/mbwindows.c) modules. It embeds the pinned nixpkgs build of iPXE wimboot and a [WinPE launcher](windows/setup.c) cross-compiled with MinGW-w64. The EFI file embeds one supplemental CPIO archive built from [initrd](initrd) with musl. Inspect it with `nix build .#initrds` and `cpio -it < result/multiboot.cpio`. The installer uses util-linux, systemd's udev tools, dosfstools, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.

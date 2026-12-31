@@ -7,56 +7,97 @@ on:
 permissions:
   contents: read
 jobs:
-  windows-probe:
-    runs-on: windows-2025
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: installer/go.mod
-          cache-dependency-path: installer/go.sum
-      - name: Read a temporary VHD through the Windows disk API
-        run: ./tests/windows.ps1
-  independent:
+  build-boot-assets:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - run: |
+      - name: Build boot assets and repeat both firmware builds in the same store
+        run: |
           nix build .#boot-assets
+          nix build .#efi .#bios --no-link --rebuild
           mkdir reference
           cp result/{BOOTX64.EFI,mbr.bin,core.img,BIOS.TAR,esp.gz} reference/
       - uses: actions/upload-artifact@v7
         with:
           name: reference
           path: reference/
+          if-no-files-found: error
+
+  # Build independently of the reference runner for the reproducibility check.
+  linux-install:
+    runs-on: ubuntu-latest
+    env:
+      PLATFORM: linux
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
+      - name: Test Go, Bash and portable installers in Linux VMs
+        run: nix flake check -L
+      - name: Export the updated Go installer disk
+        run: |
+          nix build .#checks.x86_64-linux.go-installer -o result-installed
+          gzip -dc result-installed/usb.img.gz > usb.img
+      - &upload-disk
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PLATFORM }}-disk
+          path: usb.img
+          retention-days: 1
+          if-no-files-found: error
+      - name: Record the boot files from the Linux build
+        run: |
+          nix build .#efi -o result-efi
+          nix build .#bios -o result-bios
+          (cd result-efi && sha256sum --check SHA256SUMS)
+          (cd result-efi && sha256sum BOOTX64.EFI) > linux-checksums
+          (cd result-bios && sha256sum mbr.bin core.img BIOS.TAR) >> linux-checksums
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-checksums
+          path: linux-checksums
+          if-no-files-found: error
+      - name: Export the portable archive tested in the VM
+        run: |
+          nix build .#portable -o result-portable
+          cp result-portable/multiboot-linux-x86_64.tar.gz .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-portable
+          path: multiboot-linux-x86_64.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+
   windows-install:
-    needs: independent
+    needs: build-boot-assets
     runs-on: windows-2025
     timeout-minutes: 24
+    env:
+      PLATFORM: windows
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v6
         with:
           go-version-file: installer/go.mod
           cache-dependency-path: installer/go.sum
+      - name: Test Windows disk access and system disk protection
+        run: ./tests/windows.ps1
       - uses: actions/download-artifact@v8
         with:
           name: reference
           path: installer/internal/installer/boot
       - name: Install, update and verify a temporary Windows VHD
         run: ./tests/windows-install.ps1 -OutputImage "$pwd\usb.img"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows-disk
-          path: usb.img
-          retention-days: 1
-          if-no-files-found: error
+      - *upload-disk
+
   macos-install:
-    needs: independent
+    needs: build-boot-assets
     runs-on: macos-latest
     timeout-minutes: 15
+    env:
+      PLATFORM: macos
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v6
@@ -71,17 +112,13 @@ jobs:
         run: go -C installer test -v ./internal/disk
       - name: Install, update and verify a temporary macOS disk image
         run: ./tests/macos-install.sh usb.img
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos-disk
-          path: usb.img
-          retention-days: 1
-          if-no-files-found: error
-  windows-boot:
-    needs: windows-install
+      - *upload-disk
+
+  linux-boot:
+    needs: linux-install
     runs-on: ubuntu-latest
     env:
-      PLATFORM: windows
+      PLATFORM: linux
     steps: &boot-steps
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
@@ -89,40 +126,59 @@ jobs:
         with:
           name: ${{ env.PLATFORM }}-disk
       - name: Verify GPT, FAT32 and exFAT, then boot with SeaBIOS and OVMF
+        env:
+          BOOT_LOG: ${{ runner.temp }}/boot.log
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          nix develop .#boot -c env ACCEL=kvm python3 tests/installed.py usb.img
+          args=()
+          if [[ "$PLATFORM" == linux ]]; then
+            args=(--expect-iso example.iso)
+          fi
+          nix develop .#boot -c env ACCEL=kvm python3 tests/installed.py usb.img "${args[@]}"
+      - name: Save firmware, GRUB and QEMU output on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PLATFORM }}-boot-log
+          path: ${{ runner.temp }}/boot.log
+          if-no-files-found: ignore
+
+  windows-boot:
+    needs: windows-install
+    runs-on: ubuntu-latest
+    env:
+      PLATFORM: windows
+    steps: *boot-steps
+
   macos-boot:
     needs: macos-install
     runs-on: ubuntu-latest
     env:
       PLATFORM: macos
     steps: *boot-steps
-  check:
-    needs: independent
+
+  grub-tests:
+    needs: build-boot-assets
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
+      - &download-reference
+        uses: actions/download-artifact@v8
         with:
-          extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
-      - name: Test installation and updates in a Linux VM
-        run: nix flake check -L
-      - name: Verify and boot the Linux installer's updated USB drive
-        env:
-          BOOT_LOG: ${{ runner.temp }}/grub-boot.log
-        run: |
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          nix build .#checks.x86_64-linux.go-installer -o result-installed
-          gzip -dc result-installed/usb.img.gz > "$RUNNER_TEMP/usb.img"
-          nix develop .#boot -c env ACCEL=kvm python3 tests/installed.py "$RUNNER_TEMP/usb.img" --expect-iso example.iso
+          name: reference
+          path: reference
       - name: Verify GRUB sector maps and menus with SeaBIOS and OVMF
         timeout-minutes: 20
         env:
           BOOT_LOG: ${{ runner.temp }}/grub-boot.log
+          EFI: ${{ github.workspace }}/reference/BOOTX64.EFI
+          BIOS: ${{ github.workspace }}/reference
+          ACCEL: kvm
         run: |
-          nix develop -c env ACCEL=kvm python3 tests/check.py
-          nix develop -c env ACCEL=kvm python3 -Wignore::SyntaxWarning tests/extents.py
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          nix develop .#grub-tests -c python3 tests/check.py
+          nix develop .#grub-tests -c python3 -Wignore::SyntaxWarning tests/extents.py
       - name: Save firmware, GRUB and QEMU output on failure
         if: failure()
         uses: actions/upload-artifact@v7
@@ -130,30 +186,34 @@ jobs:
           name: grub-boot-log
           path: ${{ runner.temp }}/grub-boot.log
           if-no-files-found: ignore
+
+  reproducibility:
+    needs: [build-boot-assets, linux-install]
+    runs-on: ubuntu-latest
+    steps:
+      - *download-reference
       - uses: actions/download-artifact@v8
         with:
-          name: reference
-          path: reference
-      - name: Compare repeated BIOS and EFI builds
-        run: |
-          nix build .#efi
-          cmp result/BOOTX64.EFI reference/BOOTX64.EFI
-          nix build .#bios -o result-bios
-          for file in mbr.bin core.img BIOS.TAR; do
-            cmp "result-bios/$file" "reference/$file"
-          done
-          nix build .#efi .#bios --no-link --rebuild
-          cd result
-          sha256sum --check SHA256SUMS
+          name: linux-checksums
+      - name: Compare the independent BIOS and EFI builds
+        working-directory: reference
+        run: sha256sum --check ../linux-checksums
+
+  package-linux:
+    needs: [build-boot-assets, linux-install]
+    runs-on: ubuntu-latest
+    steps:
+      - *download-reference
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-portable
+          path: release
       - name: Package the tested Linux installer
+        working-directory: release
         run: |
-          nix build .#portable -o result-portable
-          mkdir release
-          cp result-portable/multiboot-linux-x86_64.tar.gz release/
-          cd release
-          tar -xOzf multiboot-linux-x86_64.tar.gz multiboot-linux-x86_64/BOOTX64.EFI | cmp - ../result/BOOTX64.EFI
+          tar -xOzf multiboot-linux-x86_64.tar.gz multiboot-linux-x86_64/BOOTX64.EFI | cmp - ../reference/BOOTX64.EFI
           for file in mbr.bin core.img BIOS.TAR; do
-            tar -xOzf multiboot-linux-x86_64.tar.gz "multiboot-linux-x86_64/bios/$file" | cmp - "../result-bios/$file"
+            tar -xOzf multiboot-linux-x86_64.tar.gz "multiboot-linux-x86_64/bios/$file" | cmp - "../reference/$file"
           done
           sha256sum multiboot-linux-x86_64.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@v7
@@ -162,7 +222,7 @@ jobs:
           path: release/
           if-no-files-found: error
   release:
-    needs: check
+    needs: [linux-boot, windows-boot, macos-boot, grub-tests, reproducibility, package-linux]
     if: (github.event_name == 'push' || github.event_name == 'release') && startsWith(github.ref, 'refs/tags/v')
     concurrency: publish-${{ github.ref }}
     runs-on: ubuntu-latest
