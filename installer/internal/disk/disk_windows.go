@@ -123,7 +123,17 @@ func identify(h windows.Handle, path string, desc []byte) (Drive, error) {
 	if path != fmt.Sprintf(`\\.\PhysicalDrive%d`, number) || bytes.Equal(id[20:36], make([]byte, 16)) {
 		return d, fmt.Errorf("cannot verify physical drive identity")
 	}
-	d.Sequence = fmt.Sprintf("%x-%d", id[20:36], d.Bytes)
+	// The GUID is persistent. Also bind a selection to the kernel disk
+	// object, which Windows replaces when a USB device is reconnected.
+	name, err := windows.UTF16PtrFromString(strings.TrimPrefix(path, `\\.\`))
+	if err != nil {
+		return d, err
+	}
+	var object [windows.MAX_PATH]uint16
+	if _, err := windows.QueryDosDevice(name, &object[0], uint32(len(object))); err != nil {
+		return d, err
+	}
+	d.Sequence = fmt.Sprintf("%x-%d-%s", id[20:36], d.Bytes, windows.UTF16ToString(object[:]))
 	return d, nil
 }
 

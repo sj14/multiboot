@@ -3,3 +3,4 @@
 *.iso
 *.img
 __pycache__/
+/installer/internal/installer/boot/

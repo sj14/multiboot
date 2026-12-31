@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"unsafe"
 
@@ -78,6 +79,30 @@ func TestRemovableUSB(t *testing.T) {
 		invalid[field] ^= 1
 		if removableUSB(invalid) {
 			t.Errorf("accepted changed field at %d", field)
+		}
+	}
+}
+
+func TestSystemDiskRefused(t *testing.T) {
+	value := os.Getenv("MULTIBOOT_TEST_SYSTEM_DISK")
+	if value == "" {
+		t.Skip("run tests/windows.ps1 to identify the Windows system disk")
+	}
+	number, err := strconv.ParseUint(value, 10, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Query only the Storage module. Never open the system disk for writing.
+	_, err = partitions(uint32(number), 0)
+	if err == nil || !strings.Contains(err.Error(), "Refusing a boot, system") {
+		t.Fatalf("expected a system disk refusal, got %v", err)
+	}
+}
+
+func TestWindowsTargetPath(t *testing.T) {
+	for _, path := range []string{"", "1", `C:`, `\\.\PhysicalDrive01`, `\\.\PhysicalDrive1\`, `\\.\PhysicalDrive-1`} {
+		if _, err := Open(Target{Path: path}, nil); err == nil || !strings.Contains(err.Error(), "expected") {
+			t.Errorf("path %q: %v", path, err)
 		}
 	}
 }

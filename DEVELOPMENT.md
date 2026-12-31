@@ -27,7 +27,7 @@ On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a singl
 
 Append `-cli` to any platform package name for a smaller executable without the GUI. For example, `nix build .#installer-linux-amd64-cli -o result-cli` builds a statically linked Linux CLI. The combined Linux binary uses the Nix dynamic loader and glibc even for CLI commands. Only the GUI needs a graphical session. Keep the Nix store dependencies available.
 
-Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. The embedded boot loaders still target x86-64 PCs. The Windows preview lists removable USB disks with `multiboot.exe list`. Installation and updates remain disabled on Windows.
+Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. The embedded boot loaders still target x86-64 PCs.
 
 ```sh
 nix build .#installer-windows-amd64 -o result-windows
@@ -37,21 +37,31 @@ nix build .#installer-darwin-amd64 -o result-darwin-amd64
 
 Each output contains `bin/multiboot` (`bin/multiboot.exe` on Windows). Windows builds use the console subsystem so command output can be redirected. A console window may appear when launching the GUI.
 
-### Windows disk API probe
-
-With Go installed, run `./tests/windows.ps1` from the repository root in an elevated PowerShell session. The `windows-probe` CI job runs the same test. It marks a temporary 64 MiB fixed VHD before attaching it read-only, then obtains its disk number from the mounted image. The Go test opens that [physical drive](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew#physical-disks-and-volumes) for reading, checks [geometry and capacity](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-ioctl_disk_get_drive_geometry_ex), logs the [bus type and removable flag](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_descriptor), and verifies the marker in sector zero.
-
-The test checks that enumeration finds the VHD and that the USB filter rejects it. Physical USB detection, system disk protection, volume locking, writes and partition refresh still need separate tests.
-
 Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package and portable archive still use Bash.
 
 The Go binary embeds the BIOS and EFI boot files and a compressed 256 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` and `/isos`. The Linux CLI needs no external disk utilities or filesystem mounts. From `installer/`, `go build ./cmd/multiboot` builds the CLI and `go build -tags gui ./cmd/multiboot` includes Shirei. These local builds lack boot assets and refuse installation and updates.
 
-The installer holds one exclusive descriptor for the whole disk. It writes the three partitions at fixed offsets and checks both GPT copies before updating. Updates require the standard Multiboot layout, the two volume labels and existing boot files. They leave the data partition untouched. As with the Bash installer, keep the drive connected until the operation finishes.
+The installer writes the three partitions at fixed offsets and checks both GPT copies before updating. Updates require the standard Multiboot layout, the two volume labels and existing boot files. They leave the data partition untouched. As with the Bash installer, keep the drive connected until the operation finishes.
 
 The Go installer reads Linux sysfs for device identity, USB ancestry, partition layout and sizes. It checks `/proc/self/mountinfo`, `/proc/swaps` and sysfs holders before writing. Run it in the host mount namespace so these checks can see host mounts.
 
 Run `nix build --no-link .#checks.x86_64-linux.go-installer` with KVM to exercise installation and updates on a virtual USB disk.
+
+### Windows installer (experimental)
+
+**Installation erases the entire disk.** Physical USB hardware is unverified. Use a spare removable USB drive with at least 1 GiB and 512-byte logical sectors. Back up your files, disconnect unrelated removable drives and close applications using the target. Copy the trusted `bin/multiboot.exe` to a local directory outside the target drive.
+
+Run the GUI as administrator, or open an elevated PowerShell session in that directory and run `.\multiboot.exe list`. Check the model, serial and capacity. Substitute the listed disk number for `N` below. For a fresh install, check the identity again before entering the exact erase confirmation:
+
+```powershell
+.\multiboot.exe install '\\.\PhysicalDriveN'
+```
+
+For an existing Multiboot drive, use `.\multiboot.exe update '\\.\PhysicalDriveN'` instead. Keep the drive connected until the operation finishes. Eject and reconnect it if Explorer has not refreshed the drive letters.
+
+The installer checks the [device descriptor](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_descriptor), device GUID and geometry on the open physical disk. The built-in Windows PowerShell Storage module supplies boot and system flags and partition information. The installer checks the volume extents, [locks](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_lock_volume) and dismounts volumes identified by GUID, and holds the handles through the final flush. Close open files before retrying a failed lock.
+
+With Go installed, run `./tests/windows.ps1` from the repository root in elevated PowerShell for the read-only 64 MiB VHD probe. For the write test, first build `nix build .#boot-assets` on Linux and copy the five output files into `installer/internal/installer/boot/` in the Windows checkout. Then run `./tests/windows-install.ps1`. The `vhdtest` build tag enables a separate test entry point for a disposable 1 GiB file-backed disk. The production installer rejects virtual disks. CI checks the exFAT file after an update and boots the resulting image under SeaBIOS and OVMF.
 
 ### macOS installer
 

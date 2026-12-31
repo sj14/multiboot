@@ -6,6 +6,14 @@ $image = Join-Path $dir.FullName 'install.vhd'
 $script = Join-Path $dir.FullName 'create.txt'
 $oldPath = $env:MULTIBOOT_TEST_VHD
 $oldAction = $env:MULTIBOOT_TEST_ACTION
+
+function Test-Operation([string]$Operation) {
+    $env:MULTIBOOT_TEST_ACTION = $Operation
+    Write-Host "Testing $Operation"
+    go -C installer test -tags 'bootassets,vhdtest' -v -count=1 -timeout 10m -run '^TestWindowsInstall$' ./internal/installer
+    if ($LASTEXITCODE -ne 0) { throw "Windows $Operation failed" }
+}
+
 try {
     "create vdisk file=`"$image`" maximum=1024 type=fixed" | Set-Content $script -Encoding ascii
     diskpart /s $script
@@ -19,15 +27,17 @@ try {
     }
 
     foreach ($action in 'install', 'update', 'verify') {
+        Write-Host "Attaching test VHD for $action"
         $mounted = Mount-DiskImage -ImagePath $image -NoDriveLetter -PassThru
         try {
             $disk = $mounted | Get-Disk
             if ($null -eq $disk.Number -or $disk.Size -ne 1GB -or $disk.IsBoot -or $disk.IsSystem) {
                 throw 'Unexpected test disk'
             }
+            $env:MULTIBOOT_TEST_VHD = "\\.\PhysicalDrive$($disk.Number)"
             if ($action -ne 'install') {
                 $parts = @($disk | Get-Partition | Sort-Object Offset)
-                $parts | Format-Table PartitionNumber, Type, Size, AccessPaths
+                $parts | Format-Table PartitionNumber, Type, Size, IsSystem, IsBoot, IsReadOnly, AccessPaths
                 if ($parts.Count -ne 3) { throw 'Expected three partitions' }
                 $data = $parts[2] | Get-Volume
                 if ($data.FileSystemLabel -ne 'MBDATA' -or $data.FileSystem -ne 'exFAT') {
@@ -39,12 +49,16 @@ try {
                     continue
                 }
                 [IO.File]::WriteAllText($sentinel, 'keep me')
+                $busy = [IO.File]::OpenRead($sentinel)
+                try {
+                    Test-Operation 'busy'
+                } finally {
+                    $busy.Dispose()
+                }
             }
-            $env:MULTIBOOT_TEST_VHD = "\\.\PhysicalDrive$($disk.Number)"
-            $env:MULTIBOOT_TEST_ACTION = $action
-            go -C installer test -tags bootassets,vhdtest -v -count=1 -run '^TestWindowsInstall$' ./internal/installer
-            if ($LASTEXITCODE -ne 0) { throw "Windows $action failed" }
+            Test-Operation $action
         } finally {
+            Write-Host "Detaching test VHD after $action"
             Dismount-DiskImage -ImagePath $image
         }
     }

@@ -53,19 +53,25 @@ func partitions(number uint32, size uint64) ([]partitionInfo, error) {
 }
 
 type device struct {
-	h      windows.Handle
-	size   int64
-	parts  []partitionInfo
-	locks  []windows.Handle
-	mu     sync.Mutex
-	buffer []byte
+	h          windows.Handle
+	size       int64
+	parts      []partitionInfo
+	locks      []windows.Handle
+	mu         sync.Mutex
+	buffer     []byte
+	lastSector [SectorSize]byte
+	lastEnd    int64
 }
 
 func Open(target Target, confirm func(string) error) (Device, error) {
-	return openTarget(target, confirm, removableUSB)
+	d, err := openTarget(target, confirm, removableUSB)
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
 }
 
-func openTarget(target Target, confirm func(string) error, allowed func([]byte) bool) (Device, error) {
+func openTarget(target Target, confirm func(string) error, allowed func([]byte) bool) (*device, error) {
 	const prefix = `\\.\PhysicalDrive`
 	number, err := strconv.ParseUint(strings.TrimPrefix(target.Path, prefix), 10, 32)
 	if err != nil || target.Path != fmt.Sprintf("%s%d", prefix, number) {
@@ -179,7 +185,12 @@ func (d *device) Close() error {
 }
 
 func (d *device) Size() int64 { return d.size }
-func (d *device) Sync() error { return windows.FlushFileBuffers(d.h) }
+func (d *device) Sync() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.lastEnd = 0
+	return windows.FlushFileBuffers(d.h)
+}
 
 func (d *device) ReadAt(buf []byte, off int64) (int, error) {
 	return d.transfer(buf, off, false)
@@ -195,6 +206,14 @@ func (d *device) transfer(buf []byte, off int64, write bool) (int, error) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	// FAT scans read each four-byte entry separately. Reuse that sector
+	// until the next write or flush; verification must read the device.
+	if !write && len(buf) == SectorSize && off+SectorSize == d.lastEnd {
+		return copy(buf, d.lastSector[:]), nil
+	}
+	if write {
+		d.lastEnd = 0
+	}
 	// Physical disks can require aligned addresses as well as aligned offsets.
 	if d.buffer == nil {
 		const chunk = 1 << 20
@@ -228,6 +247,10 @@ func (d *device) transfer(buf []byte, off int64, write bool) (int, error) {
 			return done, io.ErrUnexpectedEOF
 		}
 	}
+	if !write && len(buf) == SectorSize {
+		copy(d.lastSector[:], buf)
+		d.lastEnd = off + SectorSize
+	}
 	return done, nil
 }
 
@@ -247,6 +270,9 @@ func (d *device) CheckPartitions(expected []Extent) error {
 		if d.parts[i].Extent != want {
 			return fmt.Errorf("unexpected extent for partition %d", i+1)
 		}
+	}
+	if len(d.parts) == 0 || d.parts[len(d.parts)-1].Volume == "" {
+		return errors.New("cannot verify lock on the data volume")
 	}
 	return nil
 }

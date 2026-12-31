@@ -4,6 +4,7 @@ $dir = New-Item -ItemType Directory -Path (Join-Path "$env:SystemRoot\Temp" ([gu
 $image = Join-Path $dir.FullName 'probe.vhd'
 $script = Join-Path $dir.FullName 'create.txt'
 $previous = $env:MULTIBOOT_TEST_DISK
+$previousSystem = $env:MULTIBOOT_TEST_SYSTEM_DISK
 try {
     "create vdisk file=`"$image`" maximum=64 type=fixed" | Set-Content $script -Encoding ascii
     diskpart /s $script
@@ -25,6 +26,7 @@ try {
             throw 'Unexpected test disk'
         }
         $env:MULTIBOOT_TEST_DISK = $disk.Number
+        $env:MULTIBOOT_TEST_SYSTEM_DISK = (Get-Partition -DriveLetter $env:SystemDrive[0]).DiskNumber
         $disk | Format-List Number, OperationalStatus, IsOffline, IsReadOnly, BusType
         go -C installer test -v -count=1 ./internal/disk
         if ($LASTEXITCODE -ne 0) { throw 'Windows disk probe failed' }
@@ -33,6 +35,7 @@ try {
     }
 } finally {
     $env:MULTIBOOT_TEST_DISK = $previous
+    $env:MULTIBOOT_TEST_SYSTEM_DISK = $previousSystem
     Remove-Item -LiteralPath $script, $image -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $dir.FullName
 }
