@@ -34,8 +34,43 @@ jobs:
       - uses: cachix/install-nix-action@v32
         with:
           extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
+      - name: Identify the Nix dependency set
+        if: github.ref_type != 'tag'
+        id: dependencies
+        run: |
+          target=$(nix eval --raw .#ci-dependencies.outPath)
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "key=nix-linux-v1-${target##*/}" >> "$GITHUB_OUTPUT"
+      - name: Restore Linux build dependencies
+        if: steps.dependencies.outputs.key != ''
+        id: nix-cache
+        uses: actions/cache/restore@v6
+        with:
+          key: ${{ steps.dependencies.outputs.key }}
+          path: ${{ runner.temp }}/nix-dependencies
+      - name: Import the exact dependency set from the local cache
+        if: steps.nix-cache.outputs.cache-hit == 'true'
+        env:
+          TARGET: ${{ steps.dependencies.outputs.target }}
+        run: |
+          nix copy --from "file://$RUNNER_TEMP/nix-dependencies" --no-check-sigs "$TARGET" ||
+            echo "::warning::Could not restore Nix dependencies; Nix will build missing paths"
       - name: Test Go, Bash and portable installers in Linux VMs
         run: nix flake check -L
+      - name: Export only the tested build dependencies
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.nix-cache.outputs.cache-hit != 'true'
+        id: export-cache
+        continue-on-error: true
+        run: |
+          nix build .#ci-dependencies --no-link
+          nix copy --to "file://$RUNNER_TEMP/nix-dependencies?compression=zstd" .#ci-dependencies
+      - name: Save Linux build dependencies
+        if: steps.export-cache.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.dependencies.outputs.key }}
+          path: ${{ runner.temp }}/nix-dependencies
+        continue-on-error: true
       - name: Export the updated Go installer disk
         run: |
           nix build .#checks.x86_64-linux.go-installer -o result-installed

@@ -8,8 +8,9 @@
       pkgs = nixpkgs.legacyPackages.${system};
       windows = import ./windows { inherit pkgs; };
       portable = import ./portable { inherit pkgs efi bios tools; };
-      bios = import ./grub/bios.nix { inherit pkgs initrds; };
       grub = import ./grub { inherit pkgs; };
+      biosGrub = import ./grub { inherit pkgs; package = pkgs.grub2; };
+      bios = import ./grub/bios.nix { inherit pkgs initrds; grub = biosGrub; };
       initrds = import ./initrd { inherit pkgs; };
       efi = pkgs.runCommand "multiboot-efi" { nativeBuildInputs = [ grub ]; } ''
         mkdir -p $out
@@ -102,6 +103,10 @@
         };
       };
       packages.${system} = {
+        # Keep final firmware, installers and VM test results out of the CI cache.
+        ci-dependencies = pkgs.linkFarm "multiboot-ci-dependencies" {
+          inherit grub biosGrub initrds windows;
+        };
         go-installer = self.packages.${system}.installer-linux-amd64;
         boot-assets = bootAssets;
         installer-gui = self.packages.${system}.installer-linux-amd64;

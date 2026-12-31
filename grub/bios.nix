@@ -1,7 +1,5 @@
-{ pkgs, initrds }:
-let
-  grub = import ./. { inherit pkgs; package = pkgs.grub2; };
-in pkgs.runCommand "multiboot-bios" { nativeBuildInputs = [ grub pkgs.python3 ]; } ''
+{ pkgs, initrds, grub }:
+pkgs.runCommand "multiboot-bios" { nativeBuildInputs = [ grub pkgs.python3 ]; } ''
   mkdir -p "$out" files/boot/grub/{i386-pc,fonts}
   modules=${grub}/lib/grub/i386-pc
   cp "$modules"/*.mod "$modules"/*.lst files/boot/grub/i386-pc/
