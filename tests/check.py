@@ -7,6 +7,8 @@ import os
 import re
 import selectors
 import shutil
+import hashlib
+import lzma
 
 scripts = Path(__file__).resolve().parent
 images = ('first.iso', 'second.iso', 'unknown.iso', 'windows.iso')
@@ -80,25 +82,43 @@ def run(*args):
     sp.run(args, check=True)
 
 
-def arm_linux():
-    # Boot a native loopback ISO all the way to an ARM64 userspace.
+def arm_linux(assisted):
+    # Boot the same kernel with native loopback and assisted GRUB menus.
     run('truncate', '-s', '128M', 'data.img')
     run('mkfs.exfat', 'data.img')
     tree = Path('tree')
-    cfg = tree / 'boot/grub/loopback.cfg'
+    cfg = tree / 'boot/grub' / ('grub.cfg' if assisted else 'loopback.cfg')
     cfg.parent.mkdir(parents=True)
     cfg.write_text('linux /Image console=ttyAMA0\ninitrd /initrd\nboot\n')
     shutil.copyfile(os.environ['ARM_KERNEL'], tree / 'Image')
     shutil.copy(os.environ['ARM_BUSYBOX'], 'sh')
-    Path('init').write_text('#!/sh\necho "ARM64 userspace reached"\nexec /sh\n')
+    files = ['init', 'sh']
+    if assisted:
+        shutil.copyfile(scripts / 'arm-init.sh', 'init')
+        os.link('sh', 'busybox')
+        with lzma.open(os.environ['ARM_DM_MODULE']) as module:
+            Path('dm-mod.ko').write_bytes(module.read())
+        for directory in ('dev', 'proc', 'sys', 'scripts', 'scripts/init-top'):
+            Path(directory).mkdir()
+            files.append(directory)
+        Path('scripts/init-top/ORDER').touch()
+        files.extend(['busybox', 'dm-mod.ko', 'scripts/init-top/ORDER'])
+    else:
+        Path('init').write_text('#!/sh\necho "ARM64 userspace reached"\nexec /sh\n')
     Path('init').chmod(0o755)
     with (tree / 'initrd').open('wb') as archive:
-        sp.run(['cpio', '-o', '-H', 'newc'], input=b'init\nsh\n', stdout=archive, check=True)
+        sp.run(['cpio', '-o', '-H', 'newc'], input='\n'.join(files) + '\n',
+               text=True, stdout=archive, check=True)
     run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'arm.iso', tree)
     run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', 'arm.iso')
     run(scripts / 'image.sh')
     os.environ['FIRMWARE'] = 'arm64'
-    boot('arm.iso', 'ARM64 userspace reached', usb=True)
+    marker = 'ARM64 userspace reached'
+    if assisted:
+        # Verify every byte read through the guest's Device Mapper table.
+        with open('arm.iso', 'rb') as iso:
+            marker = hashlib.file_digest(iso, 'sha256').hexdigest()
+    boot('arm.iso', marker, usb=True)
 
 
 def check():
@@ -136,7 +156,7 @@ def check():
             if name == 'first.iso':
                 # Exercise removable USB boot once per firmware, through ISO selection.
                 boot(name, marker, usb=True)
-            elif name == 'second.iso' and firmware != 'arm64':
+            elif name == 'second.iso':
                 boot(name, 'Original GRUB menu')
                 boot(name, marker, escape=True)
             elif name == 'windows.iso' and firmware == 'arm64':
@@ -150,10 +170,11 @@ def check():
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory() as work:
-        os.chdir(work)
-        arm_linux()
-        os.chdir(scripts)
+    for assisted in (True, False):
+        with tempfile.TemporaryDirectory() as work:
+            os.chdir(work)
+            arm_linux(assisted)
+            os.chdir(scripts)
     with tempfile.TemporaryDirectory() as work:
         os.chdir(work)
         check()

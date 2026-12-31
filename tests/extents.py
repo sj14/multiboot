@@ -70,7 +70,8 @@ with tempfile.TemporaryDirectory() as work:
     os.chdir(work)
     menu = Path('tree/boot/grub/grub.cfg')
     menu.parent.mkdir(parents=True)
-    menu.write_text('terminal_output serial\necho "Start of map"\n'
+    menu.write_text('if [ "$grub_cpu" != arm64 ]; then terminal_output serial; fi\n'
+                    'echo "Start of map"\n'
                     'cat (proc)/multiboot.map\necho "End of map"\nsleep 10\n')
     Path('tree/payload').write_bytes(os.urandom(256 * 1024))
     run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'second.iso', 'tree')
@@ -81,7 +82,7 @@ with tempfile.TemporaryDirectory() as work:
     for layout in layouts:
         print(f'GRUB map test: {layout}', flush=True)
         make_image(expected, layout)
-        for firmware in ('bios', 'uefi'):
+        for firmware in ('bios', 'uefi', 'arm64'):
             verify(expected, firmware, layout)
         Path('usb.img').unlink()
         Path('esp.img').unlink()
