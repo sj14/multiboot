@@ -3,4 +3,4 @@
 package installer
 
 // Plain go test and the read-only list command work outside the Nix build.
-var espImage, core, mbr, efi, archive []byte
+var espImage, core, mbr, efi, armEFI, archive []byte

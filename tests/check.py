@@ -6,6 +6,7 @@ import time
 import os
 import re
 import selectors
+import shutil
 
 scripts = Path(__file__).resolve().parent
 images = ('first.iso', 'second.iso', 'unknown.iso', 'windows.iso')
@@ -79,6 +80,27 @@ def run(*args):
     sp.run(args, check=True)
 
 
+def arm_linux():
+    # Boot a native loopback ISO all the way to an ARM64 userspace.
+    run('truncate', '-s', '128M', 'data.img')
+    run('mkfs.exfat', 'data.img')
+    tree = Path('tree')
+    cfg = tree / 'boot/grub/loopback.cfg'
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text('linux /Image console=ttyAMA0\ninitrd /initrd\nboot\n')
+    shutil.copyfile(os.environ['ARM_KERNEL'], tree / 'Image')
+    shutil.copy(os.environ['ARM_BUSYBOX'], 'sh')
+    Path('init').write_text('#!/sh\necho "ARM64 userspace reached"\nexec /sh\n')
+    Path('init').chmod(0o755)
+    with (tree / 'initrd').open('wb') as archive:
+        sp.run(['cpio', '-o', '-H', 'newc'], input=b'init\nsh\n', stdout=archive, check=True)
+    run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'arm.iso', tree)
+    run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', 'arm.iso')
+    run(scripts / 'image.sh')
+    os.environ['FIRMWARE'] = 'arm64'
+    boot('arm.iso', 'ARM64 userspace reached', usb=True)
+
+
 def check():
     run('truncate', '-s', '64M', 'data.img')
     run('mkfs.exfat', 'data.img')
@@ -109,14 +131,16 @@ def check():
             files.append(name)
         run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', *files)
         run(scripts / 'image.sh')
-        for firmware in ('bios', 'uefi'):
+        for firmware in ('arm64', 'bios', 'uefi'):
             os.environ['FIRMWARE'] = firmware
             if name == 'first.iso':
                 # Exercise removable USB boot once per firmware, through ISO selection.
                 boot(name, marker, usb=True)
-            elif name == 'second.iso':
+            elif name == 'second.iso' and firmware != 'arm64':
                 boot(name, 'Original GRUB menu')
                 boot(name, marker, escape=True)
+            elif name == 'windows.iso' and firmware == 'arm64':
+                boot(name, 'Windows Setup requires x86-64 UEFI')
             elif name == 'windows.iso' and firmware == 'bios':
                 boot(name, 'Windows Setup requires UEFI')
             else:
@@ -126,6 +150,10 @@ def check():
 
 
 if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as work:
+        os.chdir(work)
+        arm_linux()
+        os.chdir(scripts)
     with tempfile.TemporaryDirectory() as work:
         os.chdir(work)
         check()

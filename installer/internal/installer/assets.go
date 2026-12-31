@@ -16,5 +16,8 @@ var mbr []byte
 //go:embed boot/BOOTX64.EFI
 var efi []byte
 
+//go:embed boot/BOOTAA64.EFI
+var armEFI []byte
+
 //go:embed boot/BIOS.TAR
 var archive []byte

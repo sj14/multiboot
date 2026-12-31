@@ -6,6 +6,7 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
+      arm = nixpkgs.legacyPackages.aarch64-linux;
       windows = import ./windows { inherit pkgs; };
       portable = import ./portable { inherit pkgs bootAssets; installer = installer false; };
       grub = import ./grub { inherit pkgs; };
@@ -22,8 +23,13 @@
           multiboot.cpio=${initrds}/multiboot.cpio \
           wimboot.efi=${pkgs.wimboot}/share/wimboot/wimboot.x86_64.efi \
           mbsetup.exe=${windows}/mbsetup.exe winpeshl.ini=${windows}/winpeshl.ini
+        # Run the host tool with ARM64 modules from the same GRUB release.
+        grub-mkstandalone -O arm64-efi -d ${arm.grub2_efi}/lib/grub/arm64-efi \
+          --locales= --fonts=unicode --themes= \
+          --modules='part_gpt fat exfat iso9660 loopback normal regexp linux configfile udf' \
+          -o $out/BOOTAA64.EFI boot/grub/grub.cfg=${./grub.cfg} linux.cfg=${./grub/linux.cfg}
         cd $out
-        sha256sum BOOTX64.EFI > SHA256SUMS
+        sha256sum BOOTX64.EFI BOOTAA64.EFI > SHA256SUMS
       '';
       tools = with pkgs; [
         coreutils
@@ -36,18 +42,21 @@
         mtools
       ];
       grubTestShell = {
-        packages = tools ++ [ pkgs.qemu_kvm pkgs.python3 pkgs.xorriso ];
+        packages = tools ++ [ pkgs.qemu pkgs.python3 pkgs.xorriso pkgs.cpio ];
+        ARM_KERNEL = "${arm.linux}/Image";
+        ARM_BUSYBOX = "${arm.pkgsStatic.busybox}/bin/busybox";
         PYTHONPATH = pkgs.fetchurl {
           url = "https://files.pythonhosted.org/packages/21/87/cf1a983e08f6ba817318432ae2a5a76da0e028a632393280899bba661667/fattools-1.1.23-py3-none-any.whl";
           sha256 = "b5622b49db170b00b71abe8ace25783799fe47baa52a307ec8f3d5fdc103354e";
         };
         OVMF = "${pkgs.OVMF.fd}/FV";
+        AAVMF = "${arm.OVMF.fd}/FV";
       };
       version = self.shortRev or self.dirtyShortRev or "dev";
       installerTags = gui: [ "bootassets" ] ++ pkgs.lib.optional gui "gui";
       bootAssets = pkgs.runCommand "multiboot-boot-assets" {} ''
         mkdir "$out"
-        cp ${bios}/{core.img,mbr.bin,BIOS.TAR} ${efi}/BOOTX64.EFI "$out/"
+        cp ${bios}/{core.img,mbr.bin,BIOS.TAR} ${efi}/{BOOTX64.EFI,BOOTAA64.EFI} "$out/"
         truncate -s 256M esp.img
         ${pkgs.dosfstools}/bin/mkfs.vfat --invariant -F 32 -n MULTIBOOT esp.img
         export SOURCE_DATE_EPOCH=1700000000
@@ -87,6 +96,13 @@
     in
     {
       checks.${system} = {
+        installer-linux-arm64 = pkgs.runCommand "test-linux-arm64" {
+          nativeBuildInputs = [ pkgs.qemu-user ];
+        } ''
+          qemu-aarch64 -L ${arm.glibc} ${self.packages.${system}.installer-linux-arm64}/bin/multiboot --version
+          qemu-aarch64 ${self.packages.${system}.installer-linux-arm64-cli}/bin/multiboot --version
+          touch "$out"
+        '';
         go-installer = self.checks.${system}.installer;
         installer = import ./tests/installer.nix {
           inherit pkgs initrds;
@@ -132,7 +148,8 @@
       };
       devShells.${system} = {
         boot = pkgs.mkShell {
-          packages = with pkgs; [ qemu_kvm python3 coreutils util-linux dosfstools exfatprogs ];
+          packages = with pkgs; [ qemu python3 coreutils util-linux dosfstools exfatprogs ];
+          AAVMF = "${arm.OVMF.fd}/FV";
           OVMF = "${pkgs.OVMF.fd}/FV";
         };
         grub-tests = pkgs.mkShell grubTestShell;

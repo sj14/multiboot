@@ -41,7 +41,7 @@ jobs:
           nix build .#boot-assets
           nix build .#efi .#bios --no-link --rebuild
           mkdir reference
-          cp result/{BOOTX64.EFI,mbr.bin,core.img,BIOS.TAR,esp.gz} reference/
+          cp result/{BOOTX64.EFI,BOOTAA64.EFI,mbr.bin,core.img,BIOS.TAR,esp.gz} reference/
       - uses: actions/upload-artifact@v7
         with:
           name: reference
@@ -89,7 +89,7 @@ jobs:
           if [[ "$LINUX" == true && "$PACKAGE" == true ]]; then
             nix flake check -L
           elif [[ "$LINUX" == true ]]; then
-            nix build .#checks.x86_64-linux.go-installer --no-link -L
+            nix build .#checks.x86_64-linux.{go-installer,installer-linux-arm64} --no-link -L
           else
             nix build .#checks.x86_64-linux.portable --no-link -L
           fi
@@ -125,7 +125,7 @@ jobs:
           nix build .#efi -o result-efi
           nix build .#bios -o result-bios
           (cd result-efi && sha256sum --check SHA256SUMS)
-          (cd result-efi && sha256sum BOOTX64.EFI) > linux-checksums
+          (cd result-efi && sha256sum BOOTX64.EFI BOOTAA64.EFI) > linux-checksums
           (cd result-bios && sha256sum mbr.bin core.img BIOS.TAR) >> linux-checksums
       - uses: actions/upload-artifact@v7
         with:
@@ -247,7 +247,7 @@ jobs:
         with:
           name: reference
           path: reference
-      - name: Verify GRUB sector maps and menus with SeaBIOS and OVMF
+      - name: Verify GRUB with SeaBIOS, OVMF and AAVMF
         timeout-minutes: 20
         env:
           BOOT_LOG: ${{ runner.temp }}/grub-boot.log

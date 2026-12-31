@@ -61,7 +61,7 @@ def main():
         (work / "usb.img").symlink_to(image)
         marker = f"Found /isos/{args.expect_iso}" if args.expect_iso else None
         with chdir(work):
-            for firmware in ("bios", "uefi"):
+            for firmware in ("bios", "uefi", "arm64"):
                 os.environ["FIRMWARE"] = firmware
                 boot(args.expect_iso, marker, usb=True)
 
