@@ -18,7 +18,7 @@ const (
 	biosStart  = 2048
 	biosSize   = 4096
 	efiStart   = biosStart + biosSize
-	efiSize    = (256 << 20) / sector
+	efiSize    = (128 << 20) / sector
 	dataStart  = efiStart + efiSize
 	entryBytes = 128 * 128
 )
@@ -167,6 +167,12 @@ func (l *layout) verifyGPT() error {
 		}
 		primary, entries = h, buf
 	}
+	// Keep the original partition boundaries when updating older drives.
+	const oldESPSize = 256 << 20
+	if le.Uint64(entries[128+40:]) == efiStart+oldESPSize/sector-1 {
+		l.esp.size = oldESPSize
+		l.data.start = l.esp.start + l.esp.size
+	}
 	for i, p := range []partition{l.bios, l.esp, l.data} {
 		e := entries[i*128:]
 		id, err := gpt.ParseUUID(specs[i].guid)
@@ -179,10 +185,11 @@ func (l *layout) verifyGPT() error {
 		end := le.Uint64(e[40:])
 		if i == 2 {
 			// sfdisk may leave alignment padding before the backup GPT.
-			if end < dataStart || end > last-33 {
+			start := uint64(p.start / sector)
+			if end < start || end > last-33 {
 				return errors.New("invalid data partition extent")
 			}
-			l.data.size = int64(end+1-dataStart) * sector
+			l.data.size = int64(end+1-start) * sector
 		} else if end != uint64((p.start+p.size)/sector-1) {
 			return fmt.Errorf("unexpected partition %d size", i+1)
 		}

@@ -63,6 +63,26 @@ func TestPartitionBounds(t *testing.T) {
 	}
 }
 
+func TestLegacyESP(t *testing.T) {
+	l := testDisk(t)
+	if l.esp.size != 128<<20 {
+		t.Fatal("expected a 128 MiB ESP on new drives")
+	}
+	old := l
+	old.esp.size = 256 << 20
+	old.data.start += 128 << 20
+	old.data.size -= 128 << 20
+	if err := old.writeGPT(); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.verifyGPT(); err != nil {
+		t.Fatal(err)
+	}
+	if l.esp != old.esp || l.data != old.data {
+		t.Fatal("legacy partition boundaries changed")
+	}
+}
+
 func TestEmbeddedInstallAndUpdate(t *testing.T) {
 	if len(espImage) == 0 {
 		t.Skip("requires Nix boot assets")

@@ -2,7 +2,7 @@
 # Run in a new scratch directory with a populated exFAT data.img.
 set -eu
 [[ ! -e usb.img && ! -e esp.img ]]
-truncate -s 256M esp.img
+truncate -s 128M esp.img
 mkfs.vfat -F32 -n MULTIBOOT esp.img
 mmd -i esp.img ::EFI ::EFI/BOOT
 mcopy -i esp.img "$EFI" ::EFI/BOOT/BOOTX64.EFI
@@ -12,9 +12,9 @@ if [[ ${1:-} == --debian-install ]]; then
     mcopy -i esp.img "$(dirname "$0")/preseed.cfg" ::preseed.cfg
 fi
 size=$(stat -c %s data.img)
-truncate -s $((size + 260*1024*1024)) usb.img
-sgdisk -n 1:2048:+2M -t 1:ef02 -n 2:0:+256M -t 2:ef00 -n 3:0:+$((size/512)) -t 3:0700 usb.img
+truncate -s $((size + 132*1024*1024)) usb.img
+sgdisk -n 1:2048:+2M -t 1:ef02 -n 2:0:+128M -t 2:ef00 -n 3:0:+$((size/512)) -t 3:0700 usb.img
 dd if="$BIOS/mbr.bin" of=usb.img conv=notrunc status=none
 dd if="$BIOS/core.img" of=usb.img bs=1M seek=1 conv=notrunc status=none
 dd if=esp.img of=usb.img bs=1M seek=3 conv=notrunc,sparse status=none
-dd if=data.img of=usb.img bs=1M seek=259 conv=notrunc,sparse status=none
+dd if=data.img of=usb.img bs=1M seek=131 conv=notrunc,sparse status=none

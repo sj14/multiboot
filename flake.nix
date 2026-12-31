@@ -82,7 +82,7 @@
       bootAssets = pkgs.runCommand "multiboot-boot-assets" {} ''
         mkdir "$out"
         cp ${bios}/{core.img,mbr.bin,BIOS.TAR} ${efi}/{BOOTX64.EFI,BOOTAA64.EFI} "$out/"
-        truncate -s 256M esp.img
+        truncate -s 128M esp.img
         ${pkgs.dosfstools}/bin/mkfs.vfat --invariant -F 32 -n MULTIBOOT esp.img
         export SOURCE_DATE_EPOCH=1700000000
         ${pkgs.mtools}/bin/mmd -i esp.img ::EFI ::EFI/BOOT
