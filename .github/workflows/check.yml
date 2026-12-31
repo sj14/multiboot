@@ -132,16 +132,17 @@ jobs:
           name: linux-checksums
           path: linux-checksums
           if-no-files-found: error
-      - name: Export the portable archive tested in the VM
+      - name: Package all installers including the static CLI tested in the VM
         if: needs.changes.outputs.package == 'true'
         run: |
-          nix build .#portable -o result-portable
-          cp result-portable/multiboot-linux-x86_64.tar.gz .
+          nix build .#release-installers -o result-installers
+          mkdir release
+          cp result-installers/multiboot-* release/
       - uses: actions/upload-artifact@v7
         if: needs.changes.outputs.package == 'true'
         with:
-          name: linux-portable
-          path: multiboot-linux-x86_64.tar.gz
+          name: installers
+          path: release/
           compression-level: 0
           if-no-files-found: error
 
@@ -278,7 +279,7 @@ jobs:
         working-directory: reference
         run: sha256sum --check ../linux-checksums
 
-  package-linux:
+  package-installers:
     needs: [changes, linux-install]
     if: needs.changes.outputs.package == 'true'
     runs-on: ubuntu-latest
@@ -286,22 +287,41 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: linux-portable
+          name: installers
           path: release
-      - name: Package the tested Linux installer
+      - name: Verify the archives and run both Linux x86-64 variants without Nix
         working-directory: release
         run: |
-          for file in README.md LICENSE; do
-            tar -xOzf multiboot-linux-x86_64.tar.gz "multiboot-linux-x86_64/$file" | cmp - "../$file"
+          archives=(multiboot-*.tar.gz multiboot-*.zip)
+          test "${#archives[@]}" -eq 7
+          for archive in "${archives[@]}"; do
+            case "$archive" in
+              *.zip)
+                unzip -q "$archive" -d "$RUNNER_TEMP"
+                dir=${archive%.zip}
+                exe=multiboot.exe
+                ;;
+              *.tar.gz)
+                tar -C "$RUNNER_TEMP" -xzf "$archive"
+                dir=${archive%.tar.gz}
+                exe=multiboot
+                ;;
+            esac
+            test -s "$RUNNER_TEMP/$dir/$exe"
+            for file in README.md LICENSE; do
+              cmp "$RUNNER_TEMP/$dir/$file" "../$file"
+            done
           done
-          sha256sum multiboot-linux-x86_64.tar.gz > SHA256SUMS
+          "$RUNNER_TEMP/multiboot-linux-x86_64/multiboot" --version
+          "$RUNNER_TEMP/multiboot-linux-x86_64-gui/multiboot" --help | grep 'multiboot gui'
+          sha256sum "${archives[@]}" > SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
           name: multiboot-release
           path: release/
           if-no-files-found: error
   release:
-    needs: [linux-boot, windows-boot, macos-boot, grub-tests, reproducibility, package-linux]
+    needs: [linux-boot, windows-boot, macos-boot, grub-tests, reproducibility, package-installers]
     if: (github.event_name == 'push' || github.event_name == 'release') && startsWith(github.ref, 'refs/tags/v')
     concurrency: publish-${{ github.ref }}
     runs-on: ubuntu-latest
@@ -327,7 +347,7 @@ jobs:
           cp ../result/upstream-sources.tar.gz .
           sha256sum upstream-sources.tar.gz >> SHA256SUMS
           tag=$GITHUB_REF_NAME
-          assets=(multiboot-linux-x86_64.tar.gz SHA256SUMS upstream-sources.tar.gz)
+          assets=(multiboot-*.tar.gz multiboot-*.zip SHA256SUMS upstream-sources.tar.gz)
           if gh release view "$tag" >/dev/null; then
             gh release upload "$tag" "${assets[@]}" --clobber
           else

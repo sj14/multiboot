@@ -27,7 +27,7 @@ After updating Go dependencies, run `./nix/update-vendor-hash.sh` from the repos
 
 On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a single executable for the CLI and GUI. `go-installer` and `installer-gui` are aliases. Start `./result-go/bin/multiboot` without arguments to open the GUI in a desktop session. With neither `WAYLAND_DISPLAY` nor `DISPLAY` set, or when running as root, it prints usage instead. Use `gui`, `--help` or `--version` explicitly to select the interface, show help or print the build revision.
 
-Append `-cli` to any platform package name for a smaller executable without the GUI. For example, `nix build .#installer-linux-amd64-cli -o result-cli` builds a statically linked Linux CLI. The combined Linux binary uses the Nix dynamic loader and glibc even for CLI commands. Only the GUI needs a graphical session. Keep the Nix store dependencies available.
+Windows and macOS packages always combine GUI and CLI. On Linux, append `-cli` for a static executable without Shirei. The combined Linux builds use glibc even for CLI commands because Shirei uses purego to load shared libraries. The native x86-64 Nix package uses the Nix dynamic loader. `nix build .#release-installers` produces all seven download archives, including combined Linux executables that use the standard system glibc loaders. `nix build .#portable` produces just the static x86-64 Linux archive.
 
 Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. All installers embed x86 BIOS, x86-64 UEFI and ARM64 UEFI boot files. Copy `result-linux-arm64/bin/multiboot` to a glibc-based ARM64 Linux host. The `installer-linux-arm64-cli` build is static. CI runs both with `--version` under QEMU user emulation.
 
@@ -61,7 +61,7 @@ CI uses [the same checks](tests/installed.py) for the updated Linux, Windows and
 
 ### Windows installer (experimental)
 
-**Installation erases the entire disk.** Physical USB hardware is unverified. Use a spare removable USB drive with at least 1 GiB and 512-byte logical sectors. Back up your files, disconnect unrelated removable drives and close applications using the target. Copy the trusted `bin/multiboot.exe` to a local directory outside the target drive.
+**Installation erases the entire disk.** Physical USB hardware is unverified. Use a spare removable USB drive with at least 1 GiB and 512-byte logical sectors. Back up your files, disconnect unrelated removable drives and close applications using the target. Copy the verified `multiboot.exe` from the ZIP or `bin/multiboot.exe` from the Nix build to a local directory outside the target drive.
 
 Run the GUI as administrator, or open an elevated PowerShell session in that directory and run `.\multiboot.exe list`. Check the model, serial and capacity. Substitute the listed disk number for `N` below. For a fresh install, check the identity again before entering the exact erase confirmation:
 
@@ -73,11 +73,11 @@ For an existing Multiboot drive, use `.\multiboot.exe update '\\.\PhysicalDriveN
 
 The installer checks the [device descriptor](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_descriptor), device GUID and geometry on the open physical disk. The built-in Windows PowerShell Storage module supplies boot and system flags and partition information. The installer checks the volume extents, [locks](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_lock_volume) and dismounts volumes identified by GUID, and holds the handles through the final flush. Close open files before retrying a failed lock.
 
-With Go installed, run `./tests/windows.ps1` from the repository root in elevated PowerShell for the read-only 64 MiB VHD probe. For the write test, first build `nix build .#boot-assets` on Linux and copy the five output files into `installer/internal/installer/boot/` in the Windows checkout. Then run `./tests/windows-install.ps1`. The `vhdtest` build tag enables a separate test entry point for a disposable 1 GiB file-backed disk. The production installer rejects virtual disks. CI checks the exFAT file after an update and boots the resulting image under SeaBIOS and OVMF.
+With Go installed, run `./tests/windows.ps1` from the repository root in elevated PowerShell for the read-only 64 MiB VHD probe. For the write test, first build `nix build .#boot-assets` on Linux and copy all six output files into `installer/internal/installer/boot/` in the Windows checkout. Then run `./tests/windows-install.ps1`. The `vhdtest` build tag enables a separate test entry point for a disposable 1 GiB file-backed disk. The production installer rejects virtual disks. CI checks the exFAT file after an update and boots the resulting image under SeaBIOS and OVMF.
 
 ### macOS installer
 
-Copy `bin/multiboot` from the appropriate Darwin build to the Mac. Install the trusted binary in a root-owned directory so the GUI can request administrator privileges through `osascript`:
+Extract the verified macOS archive and enter its directory, or copy `bin/multiboot` from the appropriate Darwin build to the Mac. Install the trusted binary in a root-owned directory so the GUI can request administrator privileges through `osascript`:
 
 ```sh
 sudo install -d -o root -g wheel -m 755 /Library/Multiboot
@@ -95,11 +95,18 @@ Alternatively, replace `/dev/diskN` with the whole USB drive and use `sudo /Libr
 
 The installer excludes the root APFS container and its physical stores. It checks the I/O Registry entry ID across confirmation, `diskutil unmountDisk` and exclusive access to `/dev/rdiskN`. It never forces an unmount. If a volume is busy, close open files and retry. It saves partition boundaries before opening the raw device because macOS can detach the partition driver while writing. Keep the drive connected until the installer finishes and macOS has remounted `MBDATA`.
 
-For integration tests, copy the five files from `nix build .#boot-assets` into `installer/internal/installer/boot/` on the Mac. With Go installed, run `./tests/macos-install.sh` from the repository root. The `imagetest` build tag restricts the additional test entry point to a 1 GiB image attached with `hdiutil`. CI tests a busy volume and checks a file on exFAT after updating, then boots the disk with SeaBIOS and OVMF on Linux.
+For integration tests, copy all six files from `nix build .#boot-assets` into `installer/internal/installer/boot/` on the Mac. With Go installed, run `./tests/macos-install.sh` from the repository root. The `imagetest` build tag restricts the additional test entry point to a 1 GiB image attached with `hdiutil`. CI tests a busy volume and checks a file on exFAT after updating, then boots the disk with SeaBIOS and OVMF on Linux.
 
 ### Graphical installer
 
-The GUI uses [Shirei](https://github.com/hasenj/go-shirei). On Linux it uses native Wayland when `WAYLAND_DISPLAY` is set and X11 otherwise. Use a regular desktop session with `pkexec` on `PATH` and a polkit authentication agent. Start the GUI as your desktop user.
+The GUI uses [Shirei](https://github.com/hasenj/go-shirei). On Linux it uses native Wayland when `WAYLAND_DISPLAY` is set and X11 otherwise. Use a regular desktop session with `pkexec` on `PATH` and a polkit authentication agent. The GUI requires a root-owned executable and protected parent directories for privilege escalation. From the extracted Linux GUI archive, install the verified binary in a trusted location, then start it as your desktop user:
+
+```sh
+sudo install -D -o root -g root -m 755 ./multiboot /opt/multiboot/multiboot
+/opt/multiboot/multiboot gui
+```
+
+On NixOS, run the native build from the checkout:
 
 ```sh
 nix run .#installer-linux-amd64 -- gui
@@ -107,7 +114,7 @@ nix run .#installer-linux-amd64 -- gui
 
 Back up the drive, disable automount and unmount its partitions before proceeding. Click **Refresh**, select the USB drive and check its path, capacity, model and serial number. **Install** erases the entire drive and requires typing `ERASE /dev/sdX` with the displayed path. **Update** checks the existing layout and preserves the data partition. Authorize the operation when prompted and keep the drive connected until it finishes. If you unplug and reconnect the drive, refresh and select it again.
 
-The GUI checks ownership and permissions on its executable and parent directories before asking polkit to launch the same executable with elevated privileges. Use the Nix store installation. The privileged process checks the selected drive's kernel disk sequence number and applies the CLI's disk checks without opening a GUI. A spinner indicates that the operation is in progress.
+The GUI checks ownership and permissions on its executable and parent directories before asking polkit to launch the same executable with elevated privileges. The privileged process checks the selected drive's kernel disk sequence number and applies the CLI's disk checks without opening a GUI. A spinner indicates that the operation is in progress.
 
 For a read-only UI preview using simulated drives, run the following from the repository root. The test writes four PNGs to a fresh directory without opening a window or accessing a physical disk.
 
@@ -142,9 +149,9 @@ Keep the GRUB sector map, Debian hooks and integration tests. Let the distributi
 
 The [CI workflow](.github/workflows/check.yml) selects jobs from the [changed paths](tests/ci_changes.py). Pushes compare the previous tip with the new one; pull requests compare against the merge base. Platform-specific installer changes run that platform's tests. Shared installer changes cover all three. README and license changes run the portable Linux VM and package checks because both files ship in the archive. Development notes alone skip builds. Tags, releases, unknown inputs and unavailable diffs select all checks.
 
-On a full run, `build-boot-assets` and `linux-install` start in parallel. The Linux VM tests build their own boot files. `reproducibility` compares those files with the independent reference build, and the portable build checks the embedded boot files. `package-linux` checks the README and license inside the exact portable archive tested in the VM. `grub-tests`, `windows-install` and `macos-install` reuse the reference files.
+On a full run, `build-boot-assets` and `linux-install` start in parallel. The Linux VM tests build their own boot files. `reproducibility` compares those files with the independent reference build, and the portable build checks the embedded boot files. `package-installers` checks the README and license in every archive and runs the two Linux x86-64 downloads on Ubuntu without Nix. `grub-tests`, `windows-install` and `macos-install` reuse the reference files.
 
-Each platform's `*-install` job includes its disk safety checks and uploads the updated disk for its own `*-boot` job. If a boot fails, the job saves the serial log as `linux-boot-log`, `windows-boot-log` or `macos-boot-log`. A tagged release requires all three boot jobs, `grub-tests`, `reproducibility` and `package-linux` to pass.
+Each platform's `*-install` job includes its disk safety checks and uploads the updated disk for its own `*-boot` job. If a boot fails, the job saves the serial log as `linux-boot-log`, `windows-boot-log` or `macos-boot-log`. A tagged release requires all three boot jobs, `grub-tests`, `reproducibility` and `package-installers` to pass.
 
 Only `linux-install` restores the GitHub Actions Nix cache. Its key is the Nix store path of `.#ci-dependencies`, which groups the patched BIOS and EFI GRUB builds, the initramfs and the WinPE launcher. Changes to their Nix inputs select a new key. Only pushes to `main` populate the cache after the VM tests pass. Tag builds skip it. The unsigned import is restricted to that local cache and the requested dependency closure. Firmware images, installers and test results are rebuilt on fresh runners. `build-boot-assets` always builds the reference independently.
 
@@ -190,14 +197,14 @@ To test a local Windows image, run `nix develop -c tests/live.sh --windows /abso
 
 ## Release process
 
-Before tagging, review the test results and limitations, update [COMPATIBILITY.md](COMPATIBILITY.md), check the [download instructions](README.md#prepare-a-drive-without-nix) and verify dependency versions and licenses against `flake.lock`. Choose an unused `vX.Y.Z` version and a commit containing the [release workflow](.github/workflows/check.yml).
+Before tagging, review the test results and limitations, update [COMPATIBILITY.md](COMPATIBILITY.md), check the [download instructions](README.md#prepare-a-drive) and verify dependency versions and licenses against `flake.lock`. Choose an unused `vX.Y.Z` version and a commit containing the [release workflow](.github/workflows/check.yml).
 
 Choose one of these release methods:
 
 - **GitHub web UI:** Open **Releases → Draft a new release**, create the tag on the desired commit, enter the title and notes, then click **Publish release**. The release is public immediately. CI attaches the files after the checks pass, keeping your title and notes.
 - **Tag only:** Optionally include `releases/vX.Y.Z.md` in the commit. Push the tag to GitHub. After the checks pass, CI creates a public release using that file or GitHub-generated notes.
 
-Check the **Build and boot** run in Actions. The release job uploads `multiboot-linux-x86_64.tar.gz`, `upstream-sources.tar.gz` and `SHA256SUMS`. CI verifies that the installer includes the tested BIOS and UEFI boot files. Rerunning the job replaces files with the same names. Verify the downloads using the README instructions.
+Check the **Build and boot** run in Actions. The release job uploads the seven [installer archives](README.md#prepare-a-drive), `upstream-sources.tar.gz` and `SHA256SUMS`. CI verifies that the installer includes the tested BIOS and UEFI boot files. Rerunning the job replaces files with the same names. Verify the downloads using the README instructions.
 
 ## Licensing and sources
 

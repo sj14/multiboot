@@ -25,7 +25,12 @@
         ];
       });
       windows = import ./windows { inherit pkgs; };
-      portable = import ./portable { inherit pkgs bootAssets; installer = installer false; };
+      portable = import ./portable {
+        inherit pkgs bootAssets;
+        installers = self.packages.${system};
+        # The Nix-native GUI uses the store loader. Downloads use the host glibc.
+        linuxGUI = crossInstaller "linux" "amd64" true;
+      };
       biosGrub = import ./grub { inherit pkgs; package = pkgs.grub2; };
       bios = import ./grub/bios.nix { inherit pkgs initrds; grub = biosGrub; };
       initrds = import ./initrd { inherit pkgs; };
@@ -98,20 +103,22 @@
       crossInstaller = os: arch: gui:
         let
           exe = "multiboot" + pkgs.lib.optionalString (os == "windows") ".exe";
+          loader = pkgs.lib.optionalString (os == "linux" && arch == "amd64" && gui)
+            "-I /lib64/ld-linux-x86-64.so.2";
           tags = pkgs.lib.concatStringsSep "," (installerTags gui);
         in
         (installer gui).overrideAttrs {
           buildPhase = ''
             runHook preBuild
             GOOS=${os} GOARCH=${arch} go build -trimpath -tags ${tags} \
-              -ldflags "-s -w -X main.version=${version}" -o ${exe} ./cmd/multiboot
+              -ldflags "-s -w -X main.version=${version} ${loader}" -o ${exe} ./cmd/multiboot
             runHook postBuild
           '';
           doCheck = false;
           installPhase = ''
             install -Dm755 ${exe} "$out/bin/${exe}"
           '';
-          dontStrip = true;
+          dontFixup = true;
         };
     in
     {
@@ -147,13 +154,11 @@
         installer-linux-arm64 = crossInstaller "linux" "arm64" true;
         installer-linux-arm64-cli = crossInstaller "linux" "arm64" false;
         installer-windows-amd64 = crossInstaller "windows" "amd64" true;
-        installer-windows-amd64-cli = crossInstaller "windows" "amd64" false;
         installer-darwin-amd64 = crossInstaller "darwin" "amd64" true;
-        installer-darwin-amd64-cli = crossInstaller "darwin" "amd64" false;
         installer-darwin-arm64 = crossInstaller "darwin" "arm64" true;
-        installer-darwin-arm64-cli = crossInstaller "darwin" "arm64" false;
         inherit efi bios initrds armGrub armInitrds;
         portable = portable.package;
+        release-installers = portable.release;
         sources = pkgs.runCommand "multiboot-sources" { } ''
           mkdir -p sources "$out"
           cp -r ${portable.sources}/sources sources/installer

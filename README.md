@@ -11,7 +11,7 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 | Feature | Multiboot | Ventoy |
 | --- | --- | --- |
 | Installer platforms | [Linux and macOS](DEVELOPMENT.md#go-installer) (x86-64 and ARM64), [Windows](DEVELOPMENT.md#windows-installer-experimental) (x86-64, experimental) | [Windows and Linux](https://www.ventoy.net/en/doc_start.html) |
-| Installer interfaces | Combined GUI and CLI, or CLI only | GUI and CLI |
+| Installer interfaces | Combined GUI and CLI; static CLI also available on Linux | GUI and CLI |
 | Bootable files | Linux ISOs and experimental Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
 | UEFI (x86-64) | Linux and Windows 11 Setup | Supported |
 | Legacy BIOS | Linux only | Supported |
@@ -27,11 +27,23 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 
 ## Prepare a drive
 
-The [combined installer](DEVELOPMENT.md#go-installer) opens the GUI when launched without arguments in a desktop session as a regular user. Pass a command such as `list` to use the CLI. The smaller CLI-only build has no graphical interface.
+Choose a [release download](https://github.com/sj14/multiboot/releases) for the computer preparing the drive. All installers include the same three boot loaders. For example, an x86-64 PC can prepare a drive for an ARM64 UEFI machine.
 
-The instructions below use the **Linux x86-64 CLI archive**. Its single static executable includes all three boot loaders, so you can prepare a drive for an ARM64 UEFI machine on an x86-64 PC.
+| Host | GUI and CLI in one executable | Static CLI only |
+| --- | --- | --- |
+| Linux x86-64 | `multiboot-linux-x86_64-gui.tar.gz` | `multiboot-linux-x86_64.tar.gz` |
+| Linux ARM64 | `multiboot-linux-arm64-gui.tar.gz` | `multiboot-linux-arm64.tar.gz` |
+| Windows x86-64 | `multiboot-windows-x86_64.zip` | — |
+| macOS Intel | `multiboot-macos-x86_64.tar.gz` | — |
+| macOS Apple Silicon | `multiboot-macos-arm64.tar.gz` | — |
 
-Download `multiboot-linux-x86_64.tar.gz` and `SHA256SUMS` from the same trusted [GitHub release](https://github.com/sj14/multiboot/releases). Use an empty, private directory on a filesystem that allows execution. Keep the extracted directory protected from other users: you will run its contents as root. Verify that the archive reports `OK` before extracting it. Checksums detect corruption; trust in the release depends on GitHub and the publisher.
+The combined installer opens the GUI without arguments in a desktop session. Pass `list`, `install` or `update` to use the CLI, including over SSH. On Linux the combined installer requires glibc even for CLI commands. Choose the static CLI for Alpine Linux or a minimal rescue system.
+
+Download your archive and `SHA256SUMS` from the same trusted release. Verify the archive before extraction. Checksums detect corruption; trust in the release depends on GitHub and the publisher. Follow the platform instructions for [Windows](DEVELOPMENT.md#windows-installer-experimental), [macOS](DEVELOPMENT.md#macos-installer) or the [Linux GUI](DEVELOPMENT.md#graphical-installer).
+
+### Linux CLI
+
+Use an empty, private directory on a filesystem that allows execution. Keep the extracted directory protected from other users: you will run its contents as root. The example uses the static x86-64 archive. Substitute your archive and directory names as needed. Check that the selected archive reports `OK` before extracting it.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
