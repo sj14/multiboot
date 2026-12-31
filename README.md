@@ -21,7 +21,7 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 ### Why choose Multiboot?
 
 - **Boot files you can inspect and rebuild.** Multiboot keeps no precompiled boot loaders in this repository. You can build GRUB, wimboot and the Multiboot helpers from source using [pinned dependencies](flake.lock).
-- **Byte-for-byte checks.** Two [CI jobs](.github/workflows/check.yml) build the UEFI and BIOS boot files and compare them byte for byte. This check covers the boot files, not the entire installer archive.
+- **Reproducible boot files.** For releases and changes to the boot code, two [CI jobs](.github/workflows/check.yml) independently build the UEFI and BIOS boot files and compare their SHA-256 checksums. CI also checks that the portable Linux archive contains the expected boot files, README and license.
 - **Updates that preserve your files.** The updater checks the drive layout before writing. [Automated tests](tests/installer.nix) verify that the entire data partition stays byte-for-byte identical after an update.
 
 ## Prepare a drive without Nix
