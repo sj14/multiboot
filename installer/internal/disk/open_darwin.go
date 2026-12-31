@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strconv"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
@@ -21,7 +23,9 @@ type device struct {
 	medium
 }
 
-func identify(target Target, locked bool) (medium, error) {
+type scanner func() ([]medium, error)
+
+func (scan scanner) identify(target Target) (medium, error) {
 	if !diskPath.MatchString(target.Path) {
 		return medium{}, errors.New("expected a whole /dev/diskN USB disk")
 	}
@@ -29,18 +33,18 @@ func identify(target Target, locked bool) (medium, error) {
 	if err != nil {
 		return medium{}, err
 	}
-	return selectMedium(media, target, locked)
+	return selectMedium(media, target)
 }
 
-func selectMedium(media []medium, target Target, locked bool) (medium, error) {
+func selectMedium(media []medium, target Target) (medium, error) {
 	for _, m := range media {
 		if m.Path != target.Path {
 			continue
 		}
-		if m.Sequence == "" || (!locked && m.Unavailable != "") {
+		if m.Sequence == "" || m.Unavailable != "" {
 			return medium{}, errors.New(m.Unavailable)
 		}
-		if m.open != locked || (target.Sequence != "" && target.Sequence != m.Sequence) {
+		if target.Sequence != "" && target.Sequence != m.Sequence {
 			return medium{}, errors.New("drive changed; refresh the drive list")
 		}
 		return m, nil
@@ -49,11 +53,18 @@ func selectMedium(media []medium, target Target, locked bool) (medium, error) {
 }
 
 func Open(target Target, confirm func(string) error) (Device, error) {
+	return openTarget(target, confirm, scan)
+}
+
+func openTarget(target Target, confirm func(string) error, scan scanner) (Device, error) {
 	if os.Geteuid() != 0 {
 		return nil, errors.New("run as root")
 	}
-	m, err := identify(target, false)
+	m, err := scan.identify(target)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkSystemDisk(m.Path); err != nil {
 		return nil, err
 	}
 	if target.Sequence == "" {
@@ -63,10 +74,20 @@ func Open(target Target, confirm func(string) error) (Device, error) {
 		if err := confirm(m.Path); err != nil {
 			return nil, err
 		}
-		m, err = identify(m.Target, false)
+		m, err = scan.identify(m.Target)
 		if err != nil {
 			return nil, err
 		}
+	}
+	// Never force an unmount. An application with an open file must be
+	// able to veto this operation. Recheck identity after Disk Arbitration.
+	out, err := exec.Command("/usr/sbin/diskutil", "unmountDisk", m.Path).CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("unmounting %s (close open files): %w: %s", m.Path, err, strings.TrimSpace(string(out)))
+	}
+	m, err = scan.identify(m.Target)
+	if err != nil {
+		return nil, err
 	}
 	// IOMediaBSDClient maps O_EXLOCK to exclusive storage access. Opening
 	// for writing can remove the partition driver, so retain its extents.
@@ -76,15 +97,15 @@ func Open(target Target, confirm func(string) error) (Device, error) {
 		return nil, err
 	}
 	d := &device{f, m}
-	if err := d.verify(); err != nil {
+	if err := d.verify(scan); err != nil {
 		f.Close()
 		return nil, err
 	}
 	return d, nil
 }
 
-func (d *device) verify() error {
-	current, err := identify(d.Target, true)
+func (d *device) verify(scan scanner) error {
+	current, err := scan.identify(d.Target)
 	if err != nil {
 		return err
 	}
@@ -93,7 +114,7 @@ func (d *device) verify() error {
 	if err := unix.Fstat(fd, &st); err != nil {
 		return err
 	}
-	if st.Mode&unix.S_IFMT != unix.S_IFCHR || int64(unix.Minor(uint64(st.Rdev))) != d.minor ||
+	if !current.open || st.Mode&unix.S_IFMT != unix.S_IFCHR || int64(unix.Minor(uint64(st.Rdev))) != d.minor ||
 		current.minor != d.minor || current.Bytes != d.Bytes {
 		return errors.New("drive changed")
 	}

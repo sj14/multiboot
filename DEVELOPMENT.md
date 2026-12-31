@@ -73,16 +73,17 @@ sudo install -o root -g wheel -m 755 ./multiboot /Library/Multiboot/multiboot
 /Library/Multiboot/multiboot list
 ```
 
-`list` uses `ioreg` to show external USB drives marked removable by macOS. Writing requires a writable drive of at least 1 GiB with 512-byte logical sectors. Check the model, capacity and serial number, back up your files and replace `/dev/diskN` with the whole drive. Unmount it without ejecting it:
+`list` uses `ioreg` to show external USB drives marked removable by macOS. Writing requires an APFS system disk and a writable USB drive of at least 1 GiB with 512-byte logical sectors. Check the model, capacity and serial number, back up your files and close applications using the USB drive. Start the GUI as your desktop user:
 
 ```sh
-diskutil unmountDisk /dev/diskN
 /Library/Multiboot/multiboot gui
 ```
 
-Launch the GUI as your desktop user. If it was already open, click **Refresh**. Alternatively, use `sudo /Library/Multiboot/multiboot install /dev/diskN` (**erases the entire disk**) or `sudo /Library/Multiboot/multiboot update /dev/diskN` to preserve an existing Multiboot data partition.
+Alternatively, replace `/dev/diskN` with the whole USB drive and use `sudo /Library/Multiboot/multiboot install /dev/diskN` (**erases the entire disk**) or `sudo /Library/Multiboot/multiboot update /dev/diskN` to preserve an existing Multiboot data partition.
 
-The installer checks the I/O Registry entry ID across confirmation and exclusive access to `/dev/rdiskN`. It saves partition boundaries before opening the raw device because macOS can detach the partition driver while writing. Keep the drive connected until the installer finishes and macOS has remounted `MBDATA`.
+The installer excludes the root APFS container and its physical stores. It checks the I/O Registry entry ID across confirmation, `diskutil unmountDisk` and exclusive access to `/dev/rdiskN`. It never forces an unmount. If a volume is busy, close open files and retry. It saves partition boundaries before opening the raw device because macOS can detach the partition driver while writing. Keep the drive connected until the installer finishes and macOS has remounted `MBDATA`.
+
+For integration tests, copy the five files from `nix build .#boot-assets` into `installer/internal/installer/boot/` on the Mac. With Go installed, run `./tests/macos-install.sh` from the repository root. The `imagetest` build tag restricts the additional test entry point to a 1 GiB image attached with `hdiutil`. CI tests a busy volume and checks a file on exFAT after updating, then boots the disk with SeaBIOS and OVMF on Linux.
 
 ### Graphical installer
 

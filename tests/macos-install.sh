@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# From the repository root with Nix boot assets in installer/internal/installer/boot.
+set -euo pipefail
+work=$(mktemp -d)
+image="$work/usb.img"
+disk=
+cleanup() {
+    if [[ -n "$disk" ]]; then
+        sudo hdiutil detach "$disk" || return 1
+    fi
+    rm -f -- "$work/installer.test" "$work/usb.img"
+    if [[ -d "$work/data" ]]; then rmdir "$work/data"; fi
+    rmdir "$work"
+}
+mkdir "$work/data"
+trap cleanup EXIT
+
+go -C installer test -c -tags bootassets,imagetest -o "$work/installer.test" ./internal/installer
+mkfile -n 1g "$image"
+printf 'multiboot-disposable-image' | dd of="$image" conv=notrunc
+
+attach() {
+    local node
+    node=$(sudo hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage -plist "$image" |
+        plutil -extract system-entities.0.dev-entry raw -)
+    [[ "$node" =~ ^/dev/disk[0-9]+$ ]]
+    disk=$node
+    diskutil list "$disk"
+}
+detach() {
+    sudo hdiutil detach "$disk"
+    disk=
+    mkdir -p "$work/data"
+}
+run() {
+    echo "Testing $1 on $disk"
+    sudo env MULTIBOOT_TEST_DISK="$disk" MULTIBOOT_TEST_IMAGE="$image" MULTIBOOT_TEST_ACTION="$1" \
+        "$work/installer.test" -test.v -test.run '^TestMacInstall$'
+}
+
+attach
+run install
+detach
+attach
+sudo diskutil mount -mountPoint "$work/data" "${disk}s3"
+sentinel="$work/data/isos/preserve.txt"
+echo 'keep me' | sudo tee "$sentinel"
+exec 3< "$sentinel"
+run busy
+exec 3<&-
+run update
+detach
+attach
+sudo diskutil mount -mountPoint "$work/data" "${disk}s3"
+[[ "$(cat "$sentinel")" == 'keep me' ]]
+detach
+if [[ $# -eq 1 ]]; then
+    cp -n "$image" "$1"
+fi

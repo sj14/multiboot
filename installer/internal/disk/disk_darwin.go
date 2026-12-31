@@ -111,9 +111,6 @@ func describe(path string, info, m property) medium {
 		d.Unavailable = "Minimum size: 1 GiB."
 	default:
 		d.Sequence = strconv.FormatInt(id, 10)
-		if d.open {
-			d.Unavailable = "In use. Run diskutil unmountDisk " + path + " and refresh."
-		}
 	}
 	for _, scheme := range m.children() {
 		for _, part := range scheme.children() {

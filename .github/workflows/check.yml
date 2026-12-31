@@ -53,16 +53,44 @@ jobs:
           path: usb.img
           retention-days: 1
           if-no-files-found: error
-  windows-boot:
-    needs: windows-install
+  macos-install:
+    needs: independent
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: reference
+          path: installer/internal/installer/boot
+      - name: Test macOS disk selection and system disk protection
+        run: go -C installer test -v ./internal/disk
+      - name: Install, update and verify a temporary macOS disk image
+        run: ./tests/macos-install.sh usb.img
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-disk
+          path: usb.img
+          retention-days: 1
+          if-no-files-found: error
+  native-boot:
+    needs: [windows-install, macos-install]
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
       - uses: actions/download-artifact@v8
         with:
-          name: windows-disk
-      - name: Boot the Windows-prepared drive with SeaBIOS and OVMF
+          name: ${{ matrix.platform }}-disk
+      - name: Boot the ${{ matrix.platform }} drive with SeaBIOS and OVMF
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           for firmware in bios uefi; do

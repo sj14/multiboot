@@ -1,9 +1,24 @@
 package disk
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
+
+func TestSystemDiskRefused(t *testing.T) {
+	root, err := diskInfo("info", "-plist", "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := root.get("ParentWholeDisk").Text
+	if err := checkSystemDisk("/dev/"+parent); !errors.Is(err, errSystemDisk) {
+		t.Fatalf("system container %q: %v", parent, err)
+	}
+	if err := checkSystemDisk("/dev/disk999999"); err != nil {
+		t.Fatal(err)
+	}
+}
 
 const registry = `<plist><array><dict>
 	<key>Protocol Characteristics</key><dict>
@@ -40,7 +55,7 @@ func TestUSBMedia(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := Target{"/dev/disk12", "4294968453"}
-	m, err := selectMedium(media, target, false)
+	m, err := selectMedium(media, target)
 	if err != nil || m.Serial != "1234" || m.Model != "Flash & Go" || m.Bytes != 4<<30 || m.minor != 7 {
 		t.Fatalf("unexpected drive: %+v, %v", m, err)
 	}
@@ -51,11 +66,8 @@ func TestUSBMedia(t *testing.T) {
 	if d.CheckPartitions(nil) == nil || d.CheckPartitions([]Extent{{0, 2097152}}) == nil {
 		t.Fatal("accepted incorrect layout")
 	}
-	if _, err := selectMedium(media, target, true); err == nil {
-		t.Fatal("expected open media after locking")
-	}
 	target.Sequence = "4294968454"
-	if _, err := selectMedium(media, target, false); err == nil {
+	if _, err := selectMedium(media, target); err == nil {
 		t.Fatal("accepted replacement drive")
 	}
 }
@@ -76,16 +88,13 @@ func TestUnsafeMedia(t *testing.T) {
 	}
 }
 
-func TestBusyMedia(t *testing.T) {
+func TestMountedMediaCanBeSelected(t *testing.T) {
 	media, err := parseMedia([]byte(strings.Replace(registry, "<false/>", "<true/>", 1)))
-	if err != nil || len(media) != 1 || media[0].Unavailable == "" {
-		t.Fatalf("missing busy drive: %+v, %v", media, err)
+	if err != nil || len(media) != 1 || !media[0].open {
+		t.Fatalf("missing mounted drive: %+v, %v", media, err)
 	}
 	target := media[0].Target
-	if _, err := selectMedium(media, target, false); err == nil {
-		t.Fatal("accepted busy drive")
-	}
-	if _, err := selectMedium(media, target, true); err != nil {
+	if _, err := selectMedium(media, target); err != nil {
 		t.Fatal(err)
 	}
 }
