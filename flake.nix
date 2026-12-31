@@ -108,6 +108,8 @@
         installer-gui = self.packages.${system}.installer-linux-amd64;
         installer-linux-amd64 = installer true;
         installer-linux-amd64-cli = installer false;
+        installer-linux-arm64 = crossInstaller "linux" "arm64" true;
+        installer-linux-arm64-cli = crossInstaller "linux" "arm64" false;
         installer-windows-amd64 = crossInstaller "windows" "amd64" true;
         installer-windows-amd64-cli = crossInstaller "windows" "amd64" false;
         installer-darwin-amd64 = crossInstaller "darwin" "amd64" true;

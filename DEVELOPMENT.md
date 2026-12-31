@@ -32,6 +32,7 @@ Append `-cli` to any platform package name for a smaller executable without the 
 Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. The embedded boot loaders still target x86-64 PCs.
 
 ```sh
+nix build .#installer-linux-arm64 -o result-linux-arm64
 nix build .#installer-windows-amd64 -o result-windows
 nix build .#installer-darwin-arm64 -o result-darwin-arm64
 nix build .#installer-darwin-amd64 -o result-darwin-amd64
