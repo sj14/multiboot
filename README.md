@@ -14,7 +14,7 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 | Bootable files | Linux ISOs and experimental Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
 | UEFI (x86-64) | Linux and Windows 11 Setup | Supported |
 | Legacy BIOS | Linux only | Supported |
-| Other architectures | ARM64 UEFI, native Linux boot only | IA32, ARM64 and MIPS64EL UEFI |
+| Other architectures | ARM64 UEFI, assisted and native Linux boot | IA32, ARM64 and MIPS64EL UEFI |
 | Secure Boot | Unsupported | Supported on 32-bit and 64-bit x86 UEFI |
 | Partition layout | GPT with exFAT data partition | MBR or GPT with exFAT by default and other filesystem options |
 
@@ -59,7 +59,7 @@ Continue with **Boot an ISO**.
 
 ## Boot an ISO
 
-**ARM64:** Use a generic ARM64 UEFI machine and an ARM64 Linux ISO that supports native GRUB loopback boot from exFAT. The menu lists all ISOs regardless of architecture. Choose the matching image. Assisted boot, Windows Setup and Apple Silicon are unsupported on ARM64.
+**ARM64:** Use a generic ARM64 UEFI machine and an ARM64 Linux ISO. As on x86, press Esc at the three-second prompt to skip assisted boot. The menu lists all ISOs regardless of architecture. Choose the matching image. Windows Setup on ARM64 and Apple Silicon are unsupported.
 
 1. Verify the ISO against its publisher's checksums or signatures. Selecting an image runs code from it with full access to the machine.
 2. Copy the file to `MBDATA/isos/` directly. Use a simple name such as `ubuntu.iso` with a lowercase extension and no spaces. Use only ASCII letters, digits, dots, underscores, `+` and `-`. Eject safely.

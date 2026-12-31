@@ -2,7 +2,13 @@
 
 ## ARM64 UEFI (AAVMF, experimental)
 
-QEMU `virt` booted a synthetic ISO from an emulated USB drive through `BOOTAA64.EFI` to an ARM64 Linux kernel and BusyBox userspace. Distribution ISOs and physical ARM64 machines remain unverified. GRUB exports `iso_path` and prefers `/boot/grub/loopback.cfg`. The distribution must locate the ISO itself if it needs more files after starting Linux.
+QEMU `virt` booted the following images from an emulated USB drive through `BOOTAA64.EFI`. Physical ARM64 machines and a complete ARM64 installation remain unverified.
+
+| Image | exFAT | Boot method |
+| --- | --- | --- |
+| Debian 13.8.0 Netinst arm64 | Detected installation media and started loading components | Assisted, text installer |
+| Synthetic ARM64 Linux ISO | BusyBox userspace; read-only mapping matched the original ISO byte for byte | Assisted, `/boot/grub/grub.cfg` |
+| Synthetic ARM64 Linux ISO | BusyBox userspace | Native, `/boot/grub/loopback.cfg` |
 
 ## x86-64
 
@@ -41,6 +47,7 @@ f8afaefe7db7f33017f6b510526f565867b4482977c68e8b2d3b6471f274f468  archlinux-2026
 becf3421eb08a4f1aa53787cb0a300534796947922a1cb088772341119e6b293  nixos-minimal-27.05pre1153835.c4761e97a7a1-x86_64-linux.iso
 fc9822eea307a45ad3ff0ab4649c977658710c681cadbf2ae5efef4347c67394  debian-live-13.8.0-amd64-standard.iso
 3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e  debian-13.8.0-amd64-netinst.iso
+f4e05f67b5c74e3ff7b24c2a8f889960f9eb31fe0c1ac8513d27d5656958b6b3  debian-13.8.0-arm64-netinst.iso
 97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8  ubuntu-24.04.5-live-server-amd64.iso
 ```
 
@@ -71,7 +78,7 @@ When the ISO loads its initrd, [GRUB](grub/mbmap.c) walks the exFAT allocation m
 
 Setup waits up to 30 seconds for the selected partition by PARTUUID. The [mapping script](initrd/mapper.sh) checks sector ranges against the partition size, makes the partition read-only with `blockdev` and activates a read-only linear mapping with `dmsetup`. It verifies device identity, size and read-only state at `/dev/mapper/multiboot`. If verification fails it requests removal of the new mapping.
 
-For Debian Netinst, GRUB adds the ISO's own `md-modules` installer package to the initramfs. The [Debian script](initrd/debian.sh) loads the matching `dm-mod` module and registers a temporary udev rule identifying the mapping as optical media. Debian's `cdrom-detect` then mounts the ISO at `/cdrom` and configures the offline package source. This depends on the Debian amd64 package path, XZ compression and udev support in the tested installer.
+For Debian Netinst, GRUB adds the ISO's own `md-modules` installer package to the initramfs. The [Debian script](initrd/debian.sh) loads the matching `dm-mod` module and registers a temporary udev rule identifying the mapping as optical media. Debian's `cdrom-detect` then mounts the ISO at `/cdrom` and configures the offline package source. This depends on the Debian `linux-signed-amd64` or `linux-signed-arm64` package path, XZ compression and udev support in the tested installer.
 
 ## Diagnosing assisted boot
 
