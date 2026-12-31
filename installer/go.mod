@@ -25,7 +25,7 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/jezek/xgb v1.1.1 // indirect
 	go.hasen.dev/udplib v0.1.0 // indirect
-	golang.org/x/image v0.43.0 // indirect
-	golang.org/x/text v0.38.0 // indirect
+	golang.org/x/image v0.45.0 // indirect
+	golang.org/x/text v0.41.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
