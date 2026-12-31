@@ -1,6 +1,6 @@
 # Run from the repository root in an elevated PowerShell session.
 $ErrorActionPreference = 'Stop'
-$dir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))
+$dir = New-Item -ItemType Directory -Path (Join-Path "$env:SystemRoot\Temp" ([guid]::NewGuid()))
 $image = Join-Path $dir.FullName 'probe.vhd'
 $script = Join-Path $dir.FullName 'create.txt'
 $previous = $env:MULTIBOOT_TEST_DISK
@@ -25,7 +25,8 @@ try {
             throw 'Unexpected test disk'
         }
         $env:MULTIBOOT_TEST_DISK = $disk.Number
-        go -C installer test -v -count=1 -run '^TestWindowsVHD$' ./internal/disk
+        $disk | Format-List Number, OperationalStatus, IsOffline, IsReadOnly, BusType
+        go -C installer test -v -count=1 ./internal/disk
         if ($LASTEXITCODE -ne 0) { throw 'Windows disk probe failed' }
     } finally {
         Dismount-DiskImage -ImagePath $image

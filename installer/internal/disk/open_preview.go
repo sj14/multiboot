@@ -4,12 +4,6 @@ package disk
 
 import "errors"
 
-var errUnsupported = errors.New("disk access is not implemented in this preview build")
-
-func List() error { return errUnsupported }
-
-func Drives() ([]Drive, error) { return nil, errUnsupported }
-
 func Open(target Target, confirm func(string) error) (Device, error) {
-	return nil, errUnsupported
+	return nil, errors.New("installation is not enabled in this preview build")
 }

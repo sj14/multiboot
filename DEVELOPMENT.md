@@ -27,7 +27,7 @@ On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a singl
 
 Append `-cli` to any platform package name for a smaller executable without the GUI. For example, `nix build .#installer-linux-amd64-cli -o result-cli` builds a statically linked Linux CLI. The combined Linux binary uses the Nix dynamic loader and glibc even for CLI commands. Only the GUI needs a graphical session. Keep the Nix store dependencies available.
 
-Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. The embedded boot loaders still target x86-64 PCs. Windows remains a preview with disk operations disabled.
+Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. The embedded boot loaders still target x86-64 PCs. The Windows preview lists removable USB disks with `multiboot.exe list`. Installation and updates remain disabled on Windows.
 
 ```sh
 nix build .#installer-windows-amd64 -o result-windows
@@ -41,7 +41,7 @@ Each output contains `bin/multiboot` (`bin/multiboot.exe` on Windows). Windows b
 
 With Go installed, run `./tests/windows.ps1` from the repository root in an elevated PowerShell session. The `windows-probe` CI job runs the same test. It marks a temporary 64 MiB fixed VHD before attaching it read-only, then obtains its disk number from the mounted image. The Go test opens that [physical drive](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew#physical-disks-and-volumes) for reading, checks [geometry and capacity](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-ioctl_disk_get_drive_geometry_ex), logs the [bus type and removable flag](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_descriptor), and verifies the marker in sector zero.
 
-This test bypasses installer selection. USB detection, system disk protection, volume locking, writes and partition refresh still need separate tests.
+The test checks that enumeration finds the VHD and that the USB filter rejects it. Physical USB detection, system disk protection, volume locking, writes and partition refresh still need separate tests.
 
 Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package and portable archive still use Bash.
 
