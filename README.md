@@ -22,9 +22,10 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 
 ### Why choose Multiboot?
 
-- **Boot files you can inspect and rebuild.** Multiboot keeps no precompiled boot loaders in this repository. The build uses [pinned dependencies](flake.lock) for GRUB, wimboot and the Multiboot helpers.
-- **Reproducible boot files.** For releases and changes to the boot code, two [CI jobs](.github/workflows/check.yml) independently build the UEFI and BIOS boot files and compare their SHA-256 checksums. CI also checks that the portable Linux archive contains the expected boot files, README and license.
-- **Updates that preserve your files.** The updater checks the drive layout before writing. [Automated tests](tests/installer.nix) verify that the entire data partition stays byte-for-byte identical after an update.
+- **Native macOS support.** Prepare and update drives directly on [Apple Silicon and Intel Macs](DEVELOPMENT.md#macos-installer) without a virtual machine or a Linux live system.
+- **Boot files you can inspect and rebuild.** Multiboot keeps no precompiled boot loaders in this repository. Nix builds the boot files from source using [pinned dependencies](flake.lock).
+- **Reproducible boot files.** For releases, two [CI jobs](.github/workflows/check.yml) independently build the UEFI and BIOS boot files. A third job compares their SHA-256 checksums.
+- **A self-contained Linux installer.** A [single static executable](DEVELOPMENT.md#go-installer) handles partitioning, formatting and installation without external disk utilities or filesystem mounts.
 
 ## Prepare a drive
 
