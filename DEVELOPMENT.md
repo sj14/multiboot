@@ -37,6 +37,12 @@ nix build .#installer-darwin-amd64 -o result-darwin-amd64
 
 Each output contains `bin/multiboot` (`bin/multiboot.exe` on Windows). Windows builds use the console subsystem so command output can be redirected. A console window may appear when launching the GUI.
 
+### Windows disk API probe
+
+With Go installed, run `./tests/windows.ps1` from the repository root in an elevated PowerShell session. The `windows-probe` CI job runs the same test. It marks a temporary 64 MiB fixed VHD before attaching it read-only, then obtains its disk number from the mounted image. The Go test opens that [physical drive](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew#physical-disks-and-volumes) for reading, checks [geometry and capacity](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-ioctl_disk_get_drive_geometry_ex), logs the [bus type and removable flag](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_descriptor), and verifies the marker in sector zero.
+
+This test bypasses installer selection. USB detection, system disk protection, volume locking, writes and partition refresh still need separate tests.
+
 Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package and portable archive still use Bash.
 
 The Go binary embeds the BIOS and EFI boot files and a compressed 256 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` and `/isos`. The Linux CLI needs no external disk utilities or filesystem mounts. From `installer/`, `go build ./cmd/multiboot` builds the CLI and `go build -tags gui ./cmd/multiboot` includes Shirei. These local builds lack boot assets and refuse installation and updates.

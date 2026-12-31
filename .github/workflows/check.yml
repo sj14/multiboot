@@ -7,6 +7,17 @@ on:
 permissions:
   contents: read
 jobs:
+  windows-probe:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
+      - name: Read a temporary VHD through the Windows disk API
+        run: ./tests/windows.ps1
   independent:
     runs-on: ubuntu-latest
     steps:

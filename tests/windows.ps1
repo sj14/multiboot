@@ -1,0 +1,37 @@
+# Run from the repository root in an elevated PowerShell session.
+$ErrorActionPreference = 'Stop'
+$dir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))
+$image = Join-Path $dir.FullName 'probe.vhd'
+$script = Join-Path $dir.FullName 'create.txt'
+$previous = $env:MULTIBOOT_TEST_DISK
+try {
+    "create vdisk file=`"$image`" maximum=64 type=fixed" | Set-Content $script -Encoding ascii
+    diskpart /s $script
+    if ($LASTEXITCODE -ne 0) { throw 'VHD creation failed' }
+
+    # A fixed VHD stores sector zero at file offset zero, before its footer.
+    $file = [IO.File]::OpenWrite($image)
+    try {
+        $marker = [Text.Encoding]::ASCII.GetBytes('multiboot-vhd-test')
+        $file.Write($marker, 0, $marker.Length)
+    } finally {
+        $file.Dispose()
+    }
+
+    $mounted = Mount-DiskImage -ImagePath $image -Access ReadOnly -NoDriveLetter -PassThru
+    try {
+        $disk = $mounted | Get-Disk
+        if ($null -eq $disk.Number -or !$disk.IsReadOnly -or $disk.Size -ne 64MB) {
+            throw 'Unexpected test disk'
+        }
+        $env:MULTIBOOT_TEST_DISK = $disk.Number
+        go -C installer test -v -count=1 -run '^TestWindowsVHD$' ./internal/disk
+        if ($LASTEXITCODE -ne 0) { throw 'Windows disk probe failed' }
+    } finally {
+        Dismount-DiskImage -ImagePath $image
+    }
+} finally {
+    $env:MULTIBOOT_TEST_DISK = $previous
+    Remove-Item -LiteralPath $script, $image -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $dir.FullName
+}
