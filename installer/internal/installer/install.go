@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"errors"
@@ -49,12 +50,16 @@ func (l layout) format() error {
 	if err := l.writeGPT(); err != nil {
 		return err
 	}
-	n, err := io.Copy(io.NewOffsetWriter(l.esp, 0), image)
+	out := bufio.NewWriterSize(io.NewOffsetWriter(l.esp, 0), 1<<20)
+	n, err := io.Copy(out, image)
 	if err != nil {
 		return err
 	}
 	if n != l.esp.size {
 		return errors.New("wrong EFI image size")
+	}
+	if err := out.Flush(); err != nil {
+		return err
 	}
 	data, err := exfat.FormatImage(l.data, l.data.size, exfat.FormatConfig{Label: "MBDATA"})
 	if err != nil {
@@ -108,14 +113,15 @@ func (l layout) checkVolumes(update bool) error {
 }
 
 func (l layout) writeBoot() error {
-	esp, err := fat32.OpenReader(l.esp, l.esp.size)
+	buffer := &espBuffer{partition: l.esp, pages: make(map[int64]*espPage)}
+	esp, err := fat32.OpenReader(buffer, l.esp.size)
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(replaceFiles(esp), esp.Close()); err != nil {
+	if err := errors.Join(replaceFiles(esp, buffer), esp.Close()); err != nil {
 		return err
 	}
-	if err := l.esp.Sync(); err != nil {
+	if err := buffer.Sync(); err != nil {
 		return err
 	}
 	if err := writeVerified(l.bios, core); err != nil {
@@ -125,7 +131,7 @@ func (l layout) writeBoot() error {
 	return writeVerified(partition{l.disk.file, 0, 440}, mbr)
 }
 
-func replaceFiles(esp fs.Filesystem) error {
+func replaceFiles(esp fs.Filesystem, buffer *espBuffer) error {
 	opener, ok := esp.(fs.Opener)
 	if !ok {
 		return errors.New("FAT32 driver cannot open boot files")
@@ -154,6 +160,9 @@ func replaceFiles(esp fs.Filesystem) error {
 		}
 		_, err = writer.WriteAt(file.data, 0)
 		if err := errors.Join(err, handle.Close()); err != nil {
+			return err
+		}
+		if err := buffer.Sync(); err != nil {
 			return err
 		}
 		got, err := esp.ReadFile(file.temp)

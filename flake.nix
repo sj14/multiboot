@@ -127,21 +127,27 @@
           + builtins.readFile ./installer.sh;
         };
       };
-      devShells.${system}.default = pkgs.mkShell {
-        packages = tools ++ [
-          pkgs.go
-          pkgs.qemu_kvm
-          pkgs.libarchive
-          pkgs.python3
-          pkgs.xorriso
-        ];
-        PYTHONPATH = pkgs.fetchurl {
-          url = "https://files.pythonhosted.org/packages/21/87/cf1a983e08f6ba817318432ae2a5a76da0e028a632393280899bba661667/fattools-1.1.23-py3-none-any.whl";
-          sha256 = "b5622b49db170b00b71abe8ace25783799fe47baa52a307ec8f3d5fdc103354e";
+      devShells.${system} = {
+        boot = pkgs.mkShell {
+          packages = [ pkgs.qemu_kvm pkgs.python3 ];
+          OVMF = "${pkgs.OVMF.fd}/FV";
         };
-        OVMF = "${pkgs.OVMF.fd}/FV";
-        EFI = "${efi}/BOOTX64.EFI";
-        BIOS = "${bios}";
+        default = pkgs.mkShell {
+          packages = tools ++ [
+            pkgs.go
+            pkgs.qemu_kvm
+            pkgs.libarchive
+            pkgs.python3
+            pkgs.xorriso
+          ];
+          PYTHONPATH = pkgs.fetchurl {
+            url = "https://files.pythonhosted.org/packages/21/87/cf1a983e08f6ba817318432ae2a5a76da0e028a632393280899bba661667/fattools-1.1.23-py3-none-any.whl";
+            sha256 = "b5622b49db170b00b71abe8ace25783799fe47baa52a307ec8f3d5fdc103354e";
+          };
+          OVMF = "${pkgs.OVMF.fd}/FV";
+          EFI = "${efi}/BOOTX64.EFI";
+          BIOS = "${bios}";
+        };
       };
     };
 }

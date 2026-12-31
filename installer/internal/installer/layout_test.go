@@ -1,9 +1,39 @@
 package installer
 
 import (
+	"bytes"
 	"os"
 	"testing"
 )
+
+func TestESPBuffer(t *testing.T) {
+	p := testDisk(t).esp
+	b := &espBuffer{partition: p, pages: make(map[int64]*espPage)}
+	off := int64(pageSize - 2)
+	data := []byte("cross-page")
+	if _, err := b.WriteAt(data, off); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.WriteAt(data, p.size-1); err == nil {
+		t.Fatal("accepted out-of-bounds write")
+	}
+	check := func(r partition, want []byte) {
+		t.Helper()
+		got := make([]byte, len(want))
+		if _, err := r.ReadAt(got, off); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("read %q, want %q: %v", got, want, err)
+		}
+	}
+	check(p, make([]byte, len(data)))
+	if err := b.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	check(p, data)
+	if _, err := p.WriteAt([]byte("X"), off); err != nil {
+		t.Fatal(err)
+	}
+	check(partition{b, 0, b.size}, []byte("Xross-page"))
+}
 
 func testDisk(t *testing.T) layout {
 	t.Helper()

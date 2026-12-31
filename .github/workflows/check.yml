@@ -66,7 +66,7 @@ jobs:
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           for firmware in bios uefi; do
-            nix develop -c env ACCEL=kvm FIRMWARE="$firmware" PYTHONPATH=tests python3 -c 'from check import boot; boot(None, None, usb=True)'
+            nix develop .#boot -c env ACCEL=kvm FIRMWARE="$firmware" PYTHONPATH=tests python3 -c 'from check import boot; boot(None, None, usb=True)'
           done
   check:
     needs: independent
