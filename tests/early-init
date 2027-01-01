@@ -35,19 +35,29 @@ recover_init() {
     modprobe -q isofs || :
     mkdir -p /run/iso
     "$bb" mount -t iso9660 -o ro /dev/mapper/multiboot /run/iso || return 1
-    archive=
-    for candidate in /run/iso/casper/initrd /run/iso/live/initrd.img \
-        /run/iso/images/pxeboot/initrd.img /run/iso/boot/initramfs-* \
-        /run/iso/arch/boot/*/initramfs-linux.img; do
-        [ -f "$candidate" ] || continue
-        if [ -n "$archive" ]; then
-            echo 'Multiboot: ambiguous initramfs'
-            return 1
-        fi
-        archive=$candidate
-    done
-    [ -n "$archive" ] || return 1
-    /multiboot/read-init "$archive" || return 1
+    {
+        read -r first
+        read -r key size
+    } < /multiboot/args || return 1
+    digest=${key#mb.initrd=}
+    echo "Multiboot: expected initrd $digest $size"
+    if [ "$digest" = overlay ]; then
+        # Only this file receives the supplement in overlay_initrd().
+        /multiboot/read-init /run/iso/images/pxeboot/initrd.img || return 1
+    else
+        [ "${#digest}" = 64 ] && [ "$size" -gt 0 ] || return 1
+        "$bb" find /run/iso -type f -size "${size}c" -print0 > /run/candidates || return 1
+        archive=
+        while IFS= read -r -d '' candidate; do
+            sum=$("$bb" sha256sum < "$candidate") || return 1
+            [ "${sum%% *}" = "$digest" ] || continue
+            archive=$candidate
+            break
+        done < /run/candidates
+        "$bb" rm -f /run/candidates
+        [ -n "$archive" ] || return 1
+        /multiboot/read-init "$archive" || return 1
+    fi
     "$bb" umount /run/iso
 }
 

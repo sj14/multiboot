@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Expose exFAT extents as a read-only DVD until ExitBootServices.
 #include <grub/command.h>
+#include <grub/crypto.h>
+#include <grub/env.h>
 #include <grub/efi/efi.h>
 #include <grub/efi/disk.h>
 #include <grub/linux.h>
@@ -43,6 +45,8 @@ static grub_efi_handle_t provider_handle;
 static char *extra;
 static grub_size_t length;
 static char *arguments;
+static char *identity;
+enum { ID_SIZE = 96 };
 static struct {
   grub_uint64_t start, archive, blocks, directory, size;
   grub_uint8_t record[2048];
@@ -85,6 +89,14 @@ prepare_initrd (int argc, char **argv)
     argc == 4 ? argv[3] : 0
   };
   arguments = grub_xasprintf ("mb.part=%s mb.iso=%s\n", argv[1], argv[2]);
+  // Reserve a second line only for the dynamic PID 1 experiment.
+  int identify = grub_env_get ("mb_identify") != NULL;
+  if (arguments && identify)
+    {
+      char *first = arguments;
+      arguments = grub_xasprintf ("%smb.initrd=%096d\n", first, 0);
+      grub_free (first);
+    }
   if (!arguments)
     return grub_errno;
   grub_procfs_register (args.name, &args);
@@ -95,6 +107,18 @@ prepare_initrd (int argc, char **argv)
       length = grub_get_initrd_size (&ctx);
       extra = grub_zalloc (length);
       err = extra ? grub_initrd_load (&ctx, extra) : grub_errno;
+      if (!err && identify)
+        {
+          grub_size_t n = grub_strlen (arguments);
+          for (grub_size_t i = 0; i + n <= length; i += 4)
+            if (!grub_memcmp (extra + i, arguments, n))
+              {
+                identity = extra + i + n - ID_SIZE - 1;
+                break;
+              }
+          if (!identity)
+            err = grub_error (GRUB_ERR_BAD_FILE_TYPE, "Missing initrd identity slot");
+        }
       grub_initrd_close (&ctx);
     }
   grub_procfs_unregister (&map);
@@ -129,6 +153,18 @@ extend (grub_efi_load_file2_t *self, node *dp, grub_efi_boolean_t policy,
     return s;
   if (actual != original_size)
     return GRUB_EFI_LOAD_ERROR;
+  if (identity)
+    {
+      grub_uint8_t digest[32];
+      grub_crypto_hash (GRUB_MD_SHA256, digest, buf, actual);
+      char *p = identity;
+      for (unsigned i = 0; i < sizeof (digest); i++)
+        p += grub_snprintf (p, 3, "%02x", (unsigned) digest[i]);
+      grub_memset (p, ' ', ID_SIZE - 64);
+      char size_text[24];
+      int n = grub_snprintf (size_text, sizeof (size_text), "%lu", (unsigned long) actual);
+      grub_memcpy (p + 1, size_text, n);
+    }
   grub_memset ((char *) buf + original_size, 0, offset - original_size);
   grub_memcpy ((char *) buf + offset, extra, length);
   self->load_file = original.load_file;
@@ -477,6 +513,11 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
     goto out;
   if (use_overlay && overlay_initrd ())
     goto out;
+  if (use_overlay && identity)
+    {
+      grub_memset (identity, ' ', ID_SIZE);
+      grub_memcpy (identity, "overlay", 7);
+    }
   grub_printf ("Multiboot: EFI DVD, %lu extents\n", (unsigned long) count);
   if (bs->install_multiple_protocol_interfaces (&device, &path_guid, &path, &block_guid, &dvd, NULL))
     {
@@ -501,6 +542,7 @@ out:
   if (!device)
     {
       overlay.start = 0;
+      identity = 0;
       grub_free (extra);
       extra = 0;
       length = 0;

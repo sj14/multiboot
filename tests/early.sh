@@ -60,6 +60,7 @@ for iso in "${images[@]}"; do
     grep -aoF 'Multiboot: early init PID 1' "$guest/guest.log"
     grep -aoF 'before original init' "$guest/guest.log"
     if $dynamic; then
+        grep -aoE 'Multiboot: expected initrd ([0-9a-f]{64} [1-9][0-9]*|overlay)' "$guest/guest.log"
         grep -aoE 'Multiboot: /run/iso/[[:print:]]+' "$guest/guest.log"
     fi
     grep -aoF 'Multiboot: restoring /init' "$guest/guest.log"

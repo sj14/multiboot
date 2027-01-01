@@ -175,7 +175,9 @@ BOOT_SECONDS=145 tests/early.sh --dynamic /path/alpine.iso /path/fedora.iso /pat
 
 The test builds one EFI application, prints its SHA-256 and reuses it for each emulated USB drive. Each drive has one ISO at `/isos/live.iso`. Inspect each `screen.ppm`: the serial assertions establish early mapping and init recovery, not the final boot result.
 
-GRUB supplies the same early `/init` to each guest. For Alpine it reads `dm-mod.ko` from `/boot/modloop-lts` via `squash4` before the kernel starts. Once Linux maps the original ISO, PID 1 mounts it read-only and selects a single known initramfs path. `tests/read-init.c` uses static libarchive to skip uncompressed newc prefixes and stream the main archive up to `init`. It saves a regular file or symlink, then the wrapper unmounts the ISO, restores `/init` and executes it. This requires an ISO 9660 driver and working storage drivers in the guest initramfs. The ISO and full uncompressed archive never need to be copied into an extra RAM buffer.
+GRUB supplies the same early `/init` to each guest. For Alpine it reads `dm-mod.ko` from `/boot/modloop-lts` via `squash4` before the kernel starts. With `mb_identify` set, the LoadFile2 callback records the original byte count and SHA-256 in a reserved second line of `/multiboot/args` before appending the supplement. PID 1 mounts the mapped ISO read-only, finds regular files of that size and accepts the first matching digest. Identical copies are interchangeable. The overlay bypasses LoadFile2 and explicitly selects the file redirected by `overlay_initrd()`.
+
+`tests/read-init.c` uses static libarchive to skip uncompressed newc prefixes and stream the main archive up to `init`. It saves a regular file or symlink, then the wrapper unmounts the ISO, restores `/init` and executes it. This requires an ISO 9660 driver and working storage drivers in the guest initramfs. The ISO and full uncompressed archive never need to be copied into an extra RAM buffer.
 
 One EFI binary under QEMU/KVM and OVMF reached:
 
@@ -187,7 +189,9 @@ One EFI binary under QEMU/KVM and OVMF reached:
 | Ubuntu Server 24.04.5 and 26.04.1 | newc prefix + zstd | Installer language selection |
 | Arch Linux 2026.12.01 | newc prefix + xz | Root shell |
 
-This is a test-only configuration. It assumes the default boot entry. The path list can miss alternatives, including installer entries on a live ISO. Multiple matching paths cause an abort. A failed recovery after replacing `/init` cannot fall back to the original init in that boot attempt. Before general use, bind recovery to the archive actually loaded (for example by matching its size and content digest) and keep the existing paths available for unsupported images.
+The digest matched independent host measurements for Debian Live, Alpine and NixOS Minimal. On NixOS it selected the 6.18.71 archive alongside a 7.4 alternative. Restoring `/init` succeeded, but systemd waited for the boot volume.
+
+This is a test-only configuration. Hashing reads the selected file once more. A loader that combines separate files or transforms the archive can produce bytes absent from the ISO. Recovery then stops without guessing. A failed recovery after replacing `/init` cannot fall back to the original init in that boot attempt.
 
 Keep GRUB for now: it already supplies exFAT, ISO 9660, SquashFS, loopback and EFI chainloading. A standalone EFI manager launching the same child loader would still need to identify the selected archive and solve Linux storage discovery after `ExitBootServices()`. Revisit that choice if firmware compatibility, the cost of maintaining GRUB patches or independent UI requirements justify replacing those facilities.
 
