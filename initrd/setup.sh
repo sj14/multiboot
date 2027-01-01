@@ -23,7 +23,7 @@ for arg in $cmdline; do
     esac
 done
 case $part in ''|*[!0-9a-fA-F-]*) exit 1 ;; esac
-case $iso in /isos/*.iso) ;; *) exit 1 ;; esac
+case $iso in /isos/*.[iI][sS][oO]) ;; *) exit 1 ;; esac
 case ${iso#/isos/} in *[!a-zA-Z0-9._+-]*) exit 1 ;; esac
 log "Assisted boot: $iso"
 

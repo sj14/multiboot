@@ -12,7 +12,6 @@ Some items overlap, so adding the estimates would overstate the work.
 
 | Feature | Estimated effort |
 | --- | ---: |
-| Recognize `.iso` extensions regardless of case, including `.ISO` and `.Iso` | 1–2 hours |
 | Ignore macOS metadata files such as `._ubuntu.iso` | < 1 hour |
 | Explain where to copy images when no ISOs are found | < 1 hour |
 | Omit the `/isos/` prefix from menu entries | < 1 hour |

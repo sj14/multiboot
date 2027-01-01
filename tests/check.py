@@ -11,7 +11,7 @@ import hashlib
 import lzma
 
 scripts = Path(__file__).resolve().parent
-images = ('first.iso', 'second.iso', 'unknown.iso', 'windows.iso')
+images = ('first.iso', 'second.iso', 'unknown.iso', 'windows.Iso')
 usb_failure = re.compile(rb'BdsDxe: failed to load [^\r\n]*(?:QEMU USB|USB\()[^\r\n]*[\r\n]')
 
 
@@ -109,16 +109,16 @@ def arm_linux(assisted):
     with (tree / 'initrd').open('wb') as archive:
         sp.run(['cpio', '-o', '-H', 'newc'], input='\n'.join(files) + '\n',
                text=True, stdout=archive, check=True)
-    run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'arm.iso', tree)
-    run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', 'arm.iso')
+    run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'arm.ISO', tree)
+    run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', 'arm.ISO')
     run(scripts / 'image.sh')
     os.environ['FIRMWARE'] = 'arm64'
     marker = 'ARM64 userspace reached'
     if assisted:
         # Verify every byte read through the guest's Device Mapper table.
-        with open('arm.iso', 'rb') as iso:
+        with open('arm.ISO', 'rb') as iso:
             marker = hashlib.file_digest(iso, 'sha256').hexdigest()
-    boot('arm.iso', marker, usb=True)
+    boot('arm.ISO', marker, usb=True)
 
 
 def check():
@@ -131,7 +131,7 @@ def check():
         files = []
         marker = None
         if name:
-            if name == 'windows.iso':
+            if name == 'windows.Iso':
                 for path in ('sources/boot.wim', 'efi/microsoft/boot/bcd'):
                     file = Path('tree') / path
                     file.parent.mkdir(parents=True, exist_ok=True)
@@ -159,9 +159,9 @@ def check():
             elif name == 'second.iso':
                 boot(name, 'Original GRUB menu')
                 boot(name, marker, escape=True)
-            elif name == 'windows.iso' and firmware == 'arm64':
+            elif name == 'windows.Iso' and firmware == 'arm64':
                 boot(name, 'Windows Setup requires x86-64 UEFI')
-            elif name == 'windows.iso' and firmware == 'bios':
+            elif name == 'windows.Iso' and firmware == 'bios':
                 boot(name, 'Windows Setup requires UEFI')
             else:
                 boot(name, marker)

@@ -15,7 +15,7 @@ elif [[ ${1:-} == --debian-netinst ]]; then
     shift
 fi
 iso=$(realpath "$1")
-[[ -f $iso && $iso == *.iso ]]
+[[ -f $iso && $iso == *.[iI][sS][oO] ]]
 scripts=$(dirname "$(realpath "$0")")
 work=$(mktemp -d)
 echo "Test files: $work"
