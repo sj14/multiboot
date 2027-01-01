@@ -12,7 +12,6 @@ Some items overlap, so adding the estimates would overstate the work.
 
 | Feature | Estimated effort |
 | --- | ---: |
-| Explain where to copy images when no ISOs are found | < 1 hour |
 | Omit the `/isos/` prefix from menu entries | < 1 hour |
 | Show image sizes | 1–3 hours |
 | Show CPU architecture and boot mode (UEFI or BIOS) | < 1 hour |

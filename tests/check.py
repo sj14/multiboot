@@ -65,6 +65,7 @@ def boot_once(expected, marker, escape, usb):
                         vm.stdin.flush()
                         escaped = True
                     if not marker or marker.encode() in log:
+                        assert (b'MBDATA/isos/' in log) == (expected is None)
                         assert escaped == escape
                         return log
                     if not sent and b'Return to firmware' in log:
@@ -131,7 +132,7 @@ def check():
         run('mkfs.exfat', 'data.img')
         print(f'Boot test: {name or "empty directory"}', flush=True)
         files = []
-        marker = None
+        marker = 'No ISOs found. Copy .iso files to MBDATA/isos/'
         if name:
             if name == 'windows.Iso':
                 for path in ('sources/boot.wim', 'efi/microsoft/boot/bcd'):
