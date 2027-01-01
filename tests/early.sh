@@ -39,10 +39,6 @@ else
     fi
 fi
 install -m755 "$repo/tests/early-init" supplement/init
-# Let 10-dm.rules recognize a mapping created before udev's initial scan.
-mkdir -p supplement/etc/udev/rules.d
-echo 'ACTION=="add", SUBSYSTEM=="block", KERNEL=="dm-*", ATTR{dm/name}=="multiboot", ENV{DM_UDEV_PRIMARY_SOURCE_FLAG}="1"' \
-    > supplement/etc/udev/rules.d/09-multiboot.rules
 (
     cd supplement
     find . -mindepth 1 | sort | cpio --quiet --owner=0:0 -o -H newc

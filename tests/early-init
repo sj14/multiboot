@@ -21,6 +21,10 @@ map_iso() {
             [ "$uuid" = "$expected" ] || continue
             [ "$(blkid -p -s TYPE -o value "$device")" = exfat ] || return 1
             /multiboot/mapper "$device" < /multiboot/map || return 1
+            # Preserve the distribution's rules.d symlink (e.g. into the Nix store).
+            mkdir -p /etc/udev/rules.d || return 1
+            echo 'ACTION=="add", SUBSYSTEM=="block", KERNEL=="dm-*", ATTR{dm/name}=="multiboot", ENV{DM_UDEV_PRIMARY_SOURCE_FLAG}="1"' \
+                > /etc/udev/rules.d/09-multiboot.rules || return 1
             # Debian live-boot skips Device Mapper during its automatic scan.
             export LIVE_MEDIA=/dev/mapper/multiboot
             echo "Multiboot: mapped $device before original init"
