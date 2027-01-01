@@ -212,6 +212,17 @@ TEST_OVERLAY=auto TEST_SECOND_ENTRY=yes EXPECTED_OVERLAY=/install.amd/initrd.gz 
 
 Both entries reached language selection, respectively in graphical and text mode. These tests check the selected archive against the boot log; inspect the screenshots separately.
 
+The scanner also accepts names ending in `-initrd` or `_initrd` after removing ISO version and trailing dot. Ubuntu Server 24.04.5 exposes both kernel choices in the primary tree:
+
+```sh
+TEST_OVERLAY=auto EXPECTED_OVERLAY=/casper/initrd BOOT_SECONDS=145 tests/early.sh --dynamic /path/ubuntu.iso
+TEST_OVERLAY=auto TEST_SECOND_ENTRY=yes EXPECTED_OVERLAY=/casper/hwe_initrd BOOT_SECONDS=145 tests/early.sh --dynamic /path/ubuntu.iso
+```
+
+Both selections restored `/init` from the expected archive. The HWE installer reached language selection. Additional QEMU tests with automatic overlays reached Alpine 3.25.1 login (still needs `dm-mod.ko` from modloop), the NixOS Minimal shell (two candidates, 6.18.71 selected), and Ubuntu Server 26.04.1 language selection. Ubuntu Mini 26.04 restored `/init` and waited for networking.
+
+Keep LoadFile2 available. On Arch `ARCH_202612`, GRUB detected `/arch/boot/x86_64/initramfs_linux.img`, but the kernel never ran the supplemental init and media discovery failed. The El Torito FAT image contains a separate 85557704-byte `arch/boot/x86_64/initramfs-linux.img`. Patching ISO 9660 records cannot redirect reads of that copy. The same ISO reached the root shell with the default dynamic LoadFile2 test. A successful scan alone cannot select the boot method.
+
 This is a test-only configuration. Hashing reads the selected file once more. A loader that combines separate files or transforms the archive can produce bytes absent from the ISO. Recovery then stops without guessing. A failed recovery after replacing `/init` cannot fall back to the original init in that boot attempt.
 
 Keep GRUB for now: it already supplies exFAT, ISO 9660, SquashFS, loopback and EFI chainloading. A standalone EFI manager launching the same child loader would still need to identify the selected archive and solve Linux storage discovery after `ExitBootServices()`. Revisit that choice if firmware compatibility, the cost of maintaining GRUB patches or independent UI requirements justify replacing those facilities.

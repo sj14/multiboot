@@ -333,8 +333,18 @@ scan_directory (struct search *scan, const grub_uint8_t *dir, unsigned depth, un
             continue;
           if (!(p[25] & 2))
             {
+              if (n >= 2 && !grub_memcmp (name + n - 2, ";1", 2))
+                n -= 2;
+              if (n && name[n - 1] == '.')
+                n--;
+              // A kernel flavour may precede the name, e.g. hwe-initrd.
+              unsigned base = 0;
+              for (unsigned i = 0; i < n; i++)
+                if (name[i] == '-' || name[i] == '_')
+                  base = i + 1;
               if ((n < 6 || grub_strncasecmp (name, "initrd", 6))
-                  && (n < 9 || grub_strncasecmp (name, "initramfs", 9)))
+                  && (n < 9 || grub_strncasecmp (name, "initramfs", 9))
+                  && (n - base != 6 || grub_strncasecmp (name + base, "initrd", 6)))
                 continue;
               grub_uint64_t lba = grub_get_unaligned32 (p + 2);
               if (grub_get_unaligned32 (p + 10) < 6)
@@ -345,10 +355,6 @@ scan_directory (struct search *scan, const grub_uint8_t *dir, unsigned depth, un
                 continue;
               if (scan->matches == MAX_OVERLAYS)
                 return grub_error (GRUB_ERR_BAD_ARGUMENT, "Too many ISO initramfs entries");
-              if (n >= 2 && !grub_memcmp (name + n - 2, ";1", 2))
-                n -= 2;
-              if (n && name[n - 1] == '.')
-                n--;
             }
           if (used + 1 + n >= ID_SIZE)
             return grub_error (GRUB_ERR_BAD_FS, "ISO scan path too long");
