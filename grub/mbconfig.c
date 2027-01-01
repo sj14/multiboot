@@ -112,7 +112,7 @@ static grub_command_t dvd;
 GRUB_MOD_INIT (mbconfig)
 {
 #if defined (GRUB_MACHINE_EFI) && defined (__x86_64__)
-  dvd = grub_register_command ("mbdvd", mb_dvd, "ISO", "Boot a virtual EFI DVD.");
+  dvd = grub_register_command ("mbdvd", mb_dvd, "ISO [PARTUUID PATH [UDEB]]", "Boot a virtual EFI DVD.");
 #endif
   command = grub_register_command ("mbconfig", run_menu, "CONFIG PARTUUID ISO [FILE ...]",
                                    "Run a Linux menu with the multiboot initramfs.");

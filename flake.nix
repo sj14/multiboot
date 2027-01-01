@@ -51,6 +51,7 @@
         grub-mkstandalone -O x86_64-efi --locales= --fonts=unicode --themes= \
           --modules='${efiModules} serial mbwindows' \
           -o $out/BOOTX64.EFI ${efiFiles initrds} \
+          dvd.cpio=${initrds}/dvd.cpio \
           windows.cfg=${./grub/windows.cfg} \
           wimboot.efi=${pkgs.wimboot}/share/wimboot/wimboot.x86_64.efi \
           mbsetup.exe=${windows}/mbsetup.exe winpeshl.ini=${windows}/winpeshl.ini
@@ -76,7 +77,7 @@
         mtools
       ];
       grubTestShell = {
-        packages = tools ++ [ pkgs.qemu pkgs.python3 pkgs.xorriso pkgs.cpio ];
+        packages = tools ++ [ pkgs.qemu pkgs.python3 pkgs.xorriso pkgs.cpio pkgs.grub2_efi ];
         ARM_KERNEL = "${arm.linux}/Image";
         ARM_BUSYBOX = "${arm.pkgsStatic.busybox}/bin/busybox";
         ARM_DRIVERS = "${arm.linux.modules}/lib/modules/${arm.linux.modDirVersion}/kernel/drivers";

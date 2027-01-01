@@ -3,8 +3,11 @@
 #include <grub/command.h>
 #include <grub/efi/efi.h>
 #include <grub/efi/disk.h>
+#include <grub/linux.h>
 #include <grub/misc.h>
 #include <grub/mm.h>
+#include <grub/procfs.h>
+#include <grub/safemath.h>
 #include "mbmap.h"
 
 typedef grub_efi_status_t status_t;
@@ -21,49 +24,125 @@ static grub_size_t count;
 static block_io *source;
 static grub_uint32_t source_id;
 static grub_efi_handle_t device;
+static grub_guid_t block_guid = GRUB_EFI_BLOCK_IO_GUID;
+static grub_guid_t path_guid = GRUB_EFI_DEVICE_PATH_GUID;
+static grub_guid_t fs_guid = GRUB_EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_GUID;
+static grub_efi_block_io_media_t media = {
+  .media_id = 1, .removable_media = 1, .media_present = 1,
+  .read_only = 1, .block_size = 2048
+};
+
+// Only the explicit Linux mode subscribes to initrd provider events.
 static grub_guid_t lf_guid = GRUB_EFI_LOAD_FILE2_PROTOCOL_GUID;
 static grub_guid_t linux_guid = LINUX_EFI_INITRD_MEDIA_GUID;
 static void *registration;
 static grub_efi_event_t event;
 static grub_efi_load_file2_t original;
+static grub_efi_load_file2_t *provider;
+static grub_efi_handle_t provider_handle;
 static char *extra;
 static grub_size_t length;
+static char *arguments;
 
-static void
-append_file (const char *name, const char *data)
+static char *
+get_args (grub_size_t *size)
 {
-  unsigned n = grub_strlen (name) + 1, size = grub_strlen (data);
-  grub_snprintf (extra + length, 111,
-                 "070701%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x",
-                 1, 0100644, 0, 0, 1, 0, size, 0, 0, 0, 0, n, 0);
-  length += 110;
-  grub_memcpy (extra + length, name, n);
-  length = (length + n + 3) & ~3UL;
-  grub_memcpy (extra + length, data, size);
-  length = (length + size + 3) & ~3UL;
+  *size = grub_strlen (arguments);
+  return grub_strdup (arguments);
+}
+
+static char *
+get_runs (grub_size_t *size)
+{
+  // Two 64-bit decimal values, space, newline and NUL per extent.
+  char *text = grub_calloc (count, 43);
+  if (!text)
+    return 0;
+  *size = 0;
+  for (grub_size_t i = 0; i < count; i++)
+    {
+      grub_uint64_t end = i + 1 < count ? runs[i + 1].logical : (media.last_block + 1) * 4;
+      *size += grub_snprintf (text + *size, 43, "%llu %llu\n",
+                              (unsigned long long) runs[i].physical,
+                              (unsigned long long) (end - runs[i].logical));
+    }
+  return text;
+}
+
+static grub_err_t
+prepare_initrd (int argc, char **argv)
+{
+  struct grub_procfs_entry args = { .name = "dvd.args", .get_contents = get_args };
+  struct grub_procfs_entry map = { .name = "dvd.map", .get_contents = get_runs };
+  struct grub_linux_initrd_context ctx = { 0 };
+  char *files[] = {
+    "(memdisk)/multiboot.cpio", "(memdisk)/dvd.cpio",
+    "newc:multiboot/map:(proc)/dvd.map", "newc:multiboot/args:(proc)/dvd.args",
+    argc == 4 ? argv[3] : 0
+  };
+  arguments = grub_xasprintf ("mb.part=%s mb.iso=%s\n", argv[1], argv[2]);
+  if (!arguments)
+    return grub_errno;
+  grub_procfs_register (args.name, &args);
+  grub_procfs_register (map.name, &map);
+  grub_err_t err = grub_initrd_init (argc == 4 ? 5 : 4, files, &ctx);
+  if (!err)
+    {
+      length = grub_get_initrd_size (&ctx);
+      extra = grub_zalloc (length);
+      err = extra ? grub_initrd_load (&ctx, extra) : grub_errno;
+      grub_initrd_close (&ctx);
+    }
+  grub_procfs_unregister (&map);
+  grub_procfs_unregister (&args);
+  grub_free (arguments);
+  arguments = 0;
+  return err;
 }
 
 static status_t __grub_efi_api
 extend (grub_efi_load_file2_t *self, node *dp, grub_efi_boolean_t policy,
         grub_efi_uintn_t *size, void *buf)
 {
+  if (!size || self != provider || !extra)
+    return GRUB_EFI_INVALID_PARAMETER;
   grub_efi_uintn_t original_size = 0;
   status_t s = original.load_file (self, dp, policy, &original_size, 0);
   if (s != GRUB_EFI_BUFFER_TOO_SMALL)
     return s;
-  grub_size_t available = *size;
-  grub_size_t offset = (original_size + 3) & ~3UL;
-  *size = offset + length;
+  grub_size_t available = *size, offset;
+  if (grub_add (original_size, 3, &offset))
+    return GRUB_EFI_OUT_OF_RESOURCES;
+  offset &= ~3UL;
+  if (grub_add (offset, length, size))
+    return GRUB_EFI_OUT_OF_RESOURCES;
   if (!buf || available < *size)
     return GRUB_EFI_BUFFER_TOO_SMALL;
-  s = original.load_file (self, dp, policy, &original_size, buf);
-  grub_printf ("DVD probe: LoadFile2 read %lu bytes, status %lx\n",
-               (unsigned long) original_size, (unsigned long) s);
+  // Older GRUB versions require the exact size they reported.
+  grub_efi_uintn_t actual = original_size;
+  s = original.load_file (self, dp, policy, &actual, buf);
   if (s)
     return s;
+  if (actual != original_size)
+    return GRUB_EFI_LOAD_ERROR;
   grub_memset ((char *) buf + original_size, 0, offset - original_size);
   grub_memcpy ((char *) buf + offset, extra, length);
+  self->load_file = original.load_file;
+  provider = 0;
   return GRUB_EFI_SUCCESS;
+}
+
+// A loader may unregister and free its interface before returning to us.
+static void
+restore_provider (void)
+{
+  grub_efi_boot_services_t *bs = grub_efi_system_table->boot_services;
+  void *current = 0;
+  if (provider && !bs->handle_protocol (provider_handle, &lf_guid, &current)
+      && current == provider && provider->load_file == extend)
+    provider->load_file = original.load_file;
+  provider = 0;
+  provider_handle = 0;
 }
 
 static void __grub_efi_api
@@ -77,24 +156,25 @@ observe (grub_efi_event_t e, void *context)
   while (!bs->locate_handle (GRUB_EFI_BY_REGISTER_NOTIFY, 0, registration, &n, &h))
     {
       node *dp = grub_efi_get_device_path (h);
-      if (!dp || dp->length != 20 || grub_memcmp (dp + 1, &linux_guid, 16))
+      if (!dp || dp->type != GRUB_EFI_MEDIA_DEVICE_PATH_TYPE ||
+          dp->subtype != GRUB_EFI_VENDOR_MEDIA_DEVICE_PATH_SUBTYPE ||
+          dp->length != 20 || grub_memcmp (dp + 1, &linux_guid, 16) ||
+          !GRUB_EFI_END_ENTIRE_DEVICE_PATH (GRUB_EFI_NEXT_DEVICE_PATH (dp)))
         continue;
-      grub_efi_load_file2_t *p = grub_efi_open_protocol (h, &lf_guid, GRUB_EFI_OPEN_PROTOCOL_GET_PROTOCOL);
-      if (p && p->load_file != extend)
+      void *interface = 0;
+      if (bs->handle_protocol (h, &lf_guid, &interface))
+        continue;
+      grub_efi_load_file2_t *p = interface;
+      if (p && p->load_file && p->load_file != extend)
         {
+          restore_provider ();
+          provider_handle = h;
+          provider = p;
           original = *p;
           p->load_file = extend;
-          grub_printf ("DVD probe: Linux LoadFile2 registered\n");
         }
     }
 }
-static grub_guid_t block_guid = GRUB_EFI_BLOCK_IO_GUID;
-static grub_guid_t path_guid = GRUB_EFI_DEVICE_PATH_GUID;
-static grub_guid_t fs_guid = GRUB_EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_GUID;
-static grub_efi_block_io_media_t media = {
-  .media_id = 1, .removable_media = 1, .media_present = 1,
-  .read_only = 1, .block_size = 2048
-};
 
 // Hardware vendor node identifying our controller, followed by End Entire.
 static struct {
@@ -229,6 +309,20 @@ boot_child (void)
   grub_free (handles);
   if (status != GRUB_EFI_SUCCESS)
     return grub_error (GRUB_ERR_BAD_OS, "Cannot load DVD EFI loader: %lx", (unsigned long) status);
+  grub_efi_boot_services_t *bs = grub_efi_system_table->boot_services;
+  if (extra)
+    {
+      status = bs->create_event (GRUB_EFI_EVT_NOTIFY_SIGNAL, GRUB_EFI_TPL_CALLBACK,
+                                 observe, 0, &event);
+      if (!status)
+        status = bs->register_protocol_notify (&lf_guid, event, &registration);
+      if (status)
+        {
+          grub_efi_unload_image (image);
+          return grub_error (GRUB_ERR_BAD_DEVICE, "Cannot watch EFI initrd: %lx", (unsigned long) status);
+        }
+      grub_printf ("Multiboot: waiting for EFI Linux initrd\n");
+    }
   status = grub_efi_start_image (image, 0, 0);
   return grub_error (GRUB_ERR_BAD_OS, "DVD loader returned: %lx", (unsigned long) status);
 }
@@ -241,7 +335,7 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
   struct sector_map map = { .emit = add_run };
   grub_efi_boot_services_t *bs = grub_efi_system_table->boot_services;
   (void) cmd;
-  if (argc != 3 || device)
+  if ((argc != 1 && argc != 3 && argc != 4) || device)
     return grub_error (GRUB_ERR_BAD_ARGUMENT, "Expected one ISO and no active DVD");
   grub_file_t file = grub_file_open (argv[0], GRUB_FILE_TYPE_PRINT_BLOCKLIST
                                     | GRUB_FILE_TYPE_NO_DECOMPRESS);
@@ -259,34 +353,10 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
       goto out;
     }
   source_id = source->media->media_id;
-  grub_file_t archive = grub_file_open ("(memdisk)/multiboot.cpio", GRUB_FILE_TYPE_NO_DECOMPRESS);
-  if (!archive || count > 100 || grub_strlen (argv[2]) > 500)
-    goto out;
-  length = archive->size;
-  extra = grub_zalloc (length + 8192);
-  if (!extra || grub_file_read (archive, extra, length) != (grub_ssize_t) length)
-    goto out;
-  grub_file_close (archive);
-  char *text = grub_zalloc (6000);
-  grub_size_t used = 0;
-  for (grub_size_t i = 0; i < count; i++)
-    {
-      grub_uint64_t end = i+1 < count ? runs[i+1].logical : map.total;
-      used += grub_snprintf (text+used, 60, "%llu %llu\n",
-                            (unsigned long long) runs[i].physical,
-                            (unsigned long long) (end - runs[i].logical));
-    }
-  append_file ("multiboot/map", text);
-  grub_snprintf (text, 6000, "mb.part=%s mb.iso=%s\n", argv[1], argv[2]);
-  append_file ("multiboot/args", text);
-  append_file ("TRAILER!!!", "");
-  grub_free (text);
-  if (bs->create_event (GRUB_EFI_EVT_NOTIFY_SIGNAL, GRUB_EFI_TPL_CALLBACK, observe, 0, &event)
-      || bs->register_protocol_notify (&lf_guid, event, &registration))
-    goto out;
-  grub_printf ("DVD probe: watching LoadFile2, %lu bytes\n", (unsigned long) length);
   media.io_align = source->media->io_align;
   media.last_block = map.total / 4 - 1;
+  if (argc > 1 && prepare_initrd (argc, argv))
+    goto out;
   grub_printf ("Multiboot: EFI DVD, %lu extents\n", (unsigned long) count);
   if (bs->install_multiple_protocol_interfaces (&device, &path_guid, &path, &block_guid, &dvd, NULL))
     {
@@ -296,11 +366,20 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
     }
   bs->connect_controller (device, 0, 0, 1);
   boot_child ();
-  bs->close_event (event);
+  if (event)
+    {
+      bs->close_event (event);
+      event = 0;
+      registration = 0;
+      restore_provider ();
+    }
   bs->disconnect_controller (device, 0, 0);
   if (!bs->uninstall_multiple_protocol_interfaces (device, &path_guid, &path, &block_guid, &dvd, NULL))
     device = 0;
 out:
+  grub_free (extra);
+  extra = 0;
+  length = 0;
   grub_file_close (file);
   if (!device)
     {

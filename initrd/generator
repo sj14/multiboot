@@ -1,0 +1,15 @@
+#!/multiboot/bin/sh
+# A systemd initrd resolves its ISO by label after udev starts.
+set -eu
+[ -f /etc/initrd-release ] || exit 0
+dir=$1
+/multiboot/bin/mkdir -p "$dir/initrd.target.wants"
+echo '[Unit]
+Description=Map the Multiboot ISO
+DefaultDependencies=no
+After=systemd-udevd.service
+Before=initrd-root-fs.target
+[Service]
+Type=oneshot
+ExecStart=/multiboot/setup' > "$dir/multiboot.service"
+/multiboot/bin/busybox ln -s ../multiboot.service "$dir/initrd.target.wants/multiboot.service"
