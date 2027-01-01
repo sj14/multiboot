@@ -14,7 +14,11 @@ exec >>/run/multiboot.log 2>&1
 stage="read boot parameters"
 part=
 iso=
-read -r cmdline < /multiboot/args
+if [ -f /multiboot/args ]; then
+    read -r cmdline < /multiboot/args
+else
+    read -r cmdline < /proc/cmdline
+fi
 for arg in $cmdline; do
     case $arg in
         mb.part=*) part=${arg#mb.part=} ;;

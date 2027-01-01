@@ -1,0 +1,4 @@
+if [ -f /multiboot/args ]; then
+    mkdir -p /scripts/init-premount
+    echo '. /multiboot/probe' >> /scripts/init-premount/ORDER
+fi

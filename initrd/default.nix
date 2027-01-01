@@ -29,7 +29,8 @@ pkgs.runCommand "multiboot-initrds" { nativeBuildInputs = [ pkgs.cpio ]; } ''
   install -m644 ${./debian.sh} multiboot/debian.sh
   install -m755 ${./setup.sh} multiboot/setup
   find multiboot -exec touch -h -d @1 {} +
-  mkdir -p scripts/init-premount
-  cp ${./probe} scripts/init-premount/ORDER
-  find ./multiboot scripts/init-premount | sort | cpio --quiet --reproducible --owner=0:0 -o -H newc > $out/multiboot.cpio
+  mkdir -p conf/conf.d
+  cp ${./probe} multiboot/probe
+  cp ${./register} conf/conf.d/multiboot
+  find ./multiboot conf/conf.d | sort | cpio --quiet --reproducible --owner=0:0 -o -H newc > $out/multiboot.cpio
 ''
