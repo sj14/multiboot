@@ -1,5 +1,9 @@
 # Compatibility
 
+## IA32 UEFI (experimental)
+
+QEMU booted a synthetic amd64 Linux ISO from emulated USB storage through `BOOTIA32.EFI` on a 64-bit x86 CPU. Native boot reached BusyBox. Assisted boot confirmed 32-bit EFI firmware in Linux and verified the SHA-256 digest of the read-only ISO mapping. Distribution ISOs, physical devices and a complete installation remain unverified on IA32 UEFI.
+
 ## ARM64 UEFI (AAVMF, experimental)
 
 QEMU `virt` booted the following images from an emulated USB drive through `BOOTAA64.EFI`. Physical ARM64 machines and a complete ARM64 installation remain unverified.
