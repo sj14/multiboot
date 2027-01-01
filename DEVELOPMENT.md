@@ -163,6 +163,13 @@ After EFI boot services end, the initramfs maps the ISO read-only. The entry poi
 
 `tests/check.py` boots a separate GRUB from an El Torito image with 102 extents. The guest verifies the read-only devices and hashes the entire mapping for comparison with the host file. For a live test use `nix develop -c tests/live.sh --dvd /absolute/path/image.iso` or add `--debian-netinst` after `--dvd`. Check the screenshot against [the compatibility results](COMPATIBILITY.md).
 
+#### Diagnosing missing boot media
+
+In the early shell, check `ls /multiboot`, `cat /run/multiboot.log` and `cat /proc/cmdline` before running setup manually. A missing supplement and a missing startup hook require different fixes.
+
+* Fedora Server 45-1.4 Netinst: in the ISO menu, edit **Install Fedora 45**, append `rd.break=initqueue` to the `linux` line, boot with Ctrl-X and press Enter for maintenance. `inst.stage2=hd:LABEL=Fedora-S-dvd-x86_64-45` was present, but `/multiboot` was absent. The ISO's `EFI/BOOT/grubx64.efi` lacks the Linux initrd device path GUID (`5568e427-68fc-4f3d-ac74-ca555231cc68` in EFI byte order), consistent with a loader bypassing the observed protocol. Changing the systemd generator alone cannot help when the supplement never arrives.
+* Alpine Standard 3.25.1: in the emergency shell, `/multiboot/args` and `/multiboot/map` existed but there was no setup log. Running `/multiboot/setup` found the exFAT partition by PARTUUID, then `modprobe dm_mod` failed. The matching `modules/7.3.9-0-lts/kernel/drivers/md/dm-mod.ko` is in `/boot/modloop-lts` on the ISO. Booting requires both early access to the module and a startup hook compatible with `nlplug-findfs` and `mdev`.
+
 ## Build and test
 
 The [CI workflow](.github/workflows/check.yml) selects jobs from the [changed paths](tests/ci_changes.py). Pushes compare the previous tip with the new one; pull requests compare against the merge base. Platform-specific installer changes run that platform's tests. Shared installer changes cover all three. README and license changes run the portable Linux VM and package checks because both files ship in the archive. Development notes alone skip builds. Tags, releases, unknown inputs and unavailable diffs select all checks.

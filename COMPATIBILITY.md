@@ -46,8 +46,8 @@ Press **d** before choosing the ISO. This path boots the ISO's EFI loader and su
 | Debian 13.8.0 Netinst amd64 | Graphical installer passed media detection and reached network hardware detection |
 | Arch Linux 2026.12.01 x86_64 | Live root shell |
 | NixOS Minimal 27.05pre1153835.c4761e97a7a1 | Live user shell |
-| Fedora Server 45-1.4 Netinst x86_64 | Failed: dracut timed out waiting for the installer root |
-| Alpine Standard 3.25.1 x86_64 | Failed: boot media mount failed, emergency shell |
+| Fedora Server 45-1.4 Netinst x86_64 | Failed: the supplemental initrd was absent in dracut; timed out waiting for the installer root |
+| Alpine Standard 3.25.1 x86_64 | Failed: the supplement arrived, but setup did not run automatically and the initramfs lacks `dm_mod` |
 
 ## Legacy BIOS (SeaBIOS)
 
