@@ -193,6 +193,16 @@ The digest matched independent host measurements for Debian Live, Alpine and Nix
 
 To exercise a second overlay layout, run `TEST_OVERLAY=/casper/initrd BOOT_SECONDS=145 tests/early.sh --dynamic /path/ubuntu.iso`. This replaces the Fedora path for this test only and requires the guest to confirm the overlay path. Ubuntu Server 24.04.5 reached installer language selection.
 
+To test automatic overlay selection on trusted images:
+
+```sh
+TEST_OVERLAY=auto BOOT_SECONDS=145 tests/early.sh --dynamic /path/fedora.iso /path/ubuntu.iso
+```
+
+`--overlay=auto` scans the primary ISO 9660 directory tree for file names beginning with `initrd` or `initramfs` and checks the first sector for newc, gzip, xz, zstd or LZ4 magic. The scan allows eight directory levels including root and 4096 sector reads. The existing overlay path limits still apply. The inferred lowercase path must also exist on the Linux mount. Rock Ridge names may differ. Compression alone cannot prove that a file contains `/init`, and the scan cannot see the user's subsequent menu selection. Keep this mode opt-in.
+
+One EFI binary selected `/images/pxeboot/initrd.img` on Fedora Server 45 and `/casper/initrd` on Ubuntu Server 24.04.5. Both reached installer language selection. With Debian Live 13.8 the same test is expected to exit nonzero: check `guest.log` for `Ambiguous ISO initramfs`. GRUB returns to the menu before launching the loader. Use the default dynamic LoadFile2 test on that image.
+
 This is a test-only configuration. Hashing reads the selected file once more. A loader that combines separate files or transforms the archive can produce bytes absent from the ISO. Recovery then stops without guessing. A failed recovery after replacing `/init` cannot fall back to the original init in that boot attempt.
 
 Keep GRUB for now: it already supplies exFAT, ISO 9660, SquashFS, loopback and EFI chainloading. A standalone EFI manager launching the same child loader would still need to identify the selected archive and solve Linux storage discovery after `ExitBootServices()`. Revisit that choice if firmware compatibility, the cost of maintaining GRUB patches or independent UI requirements justify replacing those facilities.

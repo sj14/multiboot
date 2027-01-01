@@ -26,7 +26,10 @@ trap 'rm -f -- "$work/original.img" "$work/modloop"' EXIT
 mkdir -p supplement/multiboot
 if $dynamic; then
     install -m755 "$TEST_READ_INIT" supplement/multiboot/read-init
-    if [[ -n ${TEST_OVERLAY:-} ]]; then
+    if [[ ${TEST_OVERLAY:-} == auto ]]; then
+        sed '/set mb_identify=yes/a\    set auto_overlay=yes' "$config" > overlay.cfg
+        config=$work/overlay.cfg
+    elif [[ -n ${TEST_OVERLAY:-} ]]; then
         [[ $TEST_OVERLAY =~ ^/[a-zA-Z0-9._/-]+$ ]]
         sed "s|/images/pxeboot/initrd.img|$TEST_OVERLAY|g" "$config" > overlay.cfg
         config=$work/overlay.cfg
@@ -61,7 +64,10 @@ for iso in "${images[@]}"; do
     grep -aoF 'Multiboot: early init PID 1' "$guest/guest.log"
     grep -aoF 'before original init' "$guest/guest.log"
     if $dynamic; then
-        if [[ -n ${TEST_OVERLAY:-} ]]; then
+        if [[ ${TEST_OVERLAY:-} == auto ]]; then
+            grep -aoF 'Multiboot: detected overlay /' "$guest/guest.log"
+            grep -aoF 'Multiboot: expected initrd overlay /' "$guest/guest.log"
+        elif [[ -n ${TEST_OVERLAY:-} ]]; then
             grep -aoF "Multiboot: expected initrd overlay $TEST_OVERLAY" "$guest/guest.log"
         fi
         grep -aoE 'Multiboot: expected initrd ([0-9a-f]{64} [1-9][0-9]*|overlay)' "$guest/guest.log"

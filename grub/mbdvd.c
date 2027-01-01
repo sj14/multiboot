@@ -283,6 +283,91 @@ set_number (grub_uint8_t *p, grub_uint32_t value)
   grub_set_unaligned32 (p + 4, grub_cpu_to_be32 (value));
 }
 
+// Compression signatures are hints only. Never select by signature alone.
+static int
+archive_header (const grub_uint8_t *p)
+{
+  return !grub_memcmp (p, "070701", 6) || !grub_memcmp (p, "070702", 6)
+    || !grub_memcmp (p, "\x1f\x8b\x08", 3)
+    || !grub_memcmp (p, "\xfd" "7zXZ\0", 6)
+    || !grub_memcmp (p, "\x28\xb5\x2f\xfd", 4)
+    || !grub_memcmp (p, "\x04\x22\x4d\x18", 4)
+    || !grub_memcmp (p, "\x02\x21\x4c\x18", 4);
+}
+
+struct search
+{
+  unsigned remaining;
+  char current[ID_SIZE], found[ID_SIZE];
+  grub_uint8_t *blocks;
+};
+
+// Bound both recursion and total I/O, including on cyclic directory trees.
+static grub_err_t
+scan_directory (struct search *scan, const grub_uint8_t *dir, unsigned depth, unsigned used)
+{
+  grub_uint64_t first = grub_get_unaligned32 (dir + 2);
+  grub_uint32_t bytes = grub_get_unaligned32 (dir + 10);
+  if (depth >= 8 || dir[25] != 2 || dir[1] || dir[26] || dir[27]
+      || !bytes || bytes % 2048 || bytes > 1024 * 1024
+      || first + bytes / 2048 > media.last_block + 1)
+    return grub_error (GRUB_ERR_BAD_FS, "Unsupported ISO directory");
+  grub_uint8_t *buf = scan->blocks + depth * 2048;
+  for (grub_uint64_t block = first; block < first + bytes / 2048; block++)
+    {
+      if (!scan->remaining-- || read_iso (block, 2048, buf))
+        return grub_error (GRUB_ERR_READ_ERROR, "ISO directory scan failed");
+      for (unsigned pos = 0; pos < 2048 && buf[pos]; pos += buf[pos])
+        {
+          grub_uint8_t *p = buf + pos;
+          if (p[0] < 34 || pos + p[0] > 2048 || !p[32] || 33 + p[32] > p[0])
+            return grub_error (GRUB_ERR_BAD_FS, "Invalid ISO directory entry");
+          const char *name = (const char *) p + 33;
+          unsigned n = p[32];
+          if (n == 1 && (name[0] == 0 || name[0] == 1))
+            continue;
+          if (!(p[25] & 2))
+            {
+              if ((n < 6 || grub_strncasecmp (name, "initrd", 6))
+                  && (n < 9 || grub_strncasecmp (name, "initramfs", 9)))
+                continue;
+              grub_uint64_t lba = grub_get_unaligned32 (p + 2);
+              if (grub_get_unaligned32 (p + 10) < 6)
+                continue;
+              if (lba > media.last_block || !scan->remaining-- || read_iso (lba, 2048, buf + 2048))
+                return grub_error (GRUB_ERR_READ_ERROR, "Cannot probe ISO archive");
+              if (!archive_header (buf + 2048))
+                continue;
+              if (scan->found[0])
+                return grub_error (GRUB_ERR_BAD_ARGUMENT, "Ambiguous ISO initramfs");
+              if (n >= 2 && !grub_memcmp (name + n - 2, ";1", 2))
+                n -= 2;
+              if (n && name[n - 1] == '.')
+                n--;
+            }
+          if (used + 1 + n >= ID_SIZE)
+            return grub_error (GRUB_ERR_BAD_FS, "ISO scan path too long");
+          scan->current[used] = '/';
+          for (unsigned i = 0; i < n; i++)
+            {
+              if (!name[i] || name[i] == '/')
+                return grub_error (GRUB_ERR_BAD_FS, "Invalid ISO name");
+              scan->current[used + 1 + i] = grub_tolower (name[i]);
+            }
+          scan->current[used + 1 + n] = 0;
+          if (p[25] & 2)
+            {
+              grub_err_t err = scan_directory (scan, p, depth + 1, used + 1 + n);
+              if (err)
+                return err;
+            }
+          else
+            grub_memcpy (scan->found, scan->current, used + 2 + n);
+        }
+    }
+  return GRUB_ERR_NONE;
+}
+
 // Follow ordinary, single-extent ISO 9660 records in the primary volume.
 static grub_err_t
 overlay_initrd (const char *component)
@@ -527,8 +612,26 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
   media.io_align = source->media->io_align;
   media.last_block = map.total / 4 - 1;
   const char *target = NULL;
+  struct search scan = { .remaining = 4096 };
   if (argc == 4 && !grub_strncmp (argv[3], "--overlay=", 10))
     target = argv[3] + 10;
+  if (target && !grub_strcmp (target, "auto"))
+    {
+      scan.blocks = grub_memalign (512, 9 * 2048);
+      if (!scan.blocks)
+        goto out;
+      grub_uint8_t *volume = scan.blocks + 8 * 2048;
+      if (media.last_block < 16 || read_iso (16, 2048, volume)
+          || grub_memcmp (volume, "\1CD001\1", 7) || grub_get_unaligned16 (volume + 128) != 2048)
+        grub_error (GRUB_ERR_BAD_FS, "Expected ISO 9660 primary volume");
+      else if (!scan_directory (&scan, volume + 156, 0, 0) && !scan.found[0])
+        grub_error (GRUB_ERR_FILE_NOT_FOUND, "No ISO initramfs found");
+      grub_free (scan.blocks);
+      if (grub_errno)
+        goto out;
+      target = scan.found;
+      grub_printf ("Multiboot: detected overlay %s\n", target);
+    }
   if (argc > 1 && prepare_initrd (target ? 3 : argc, argv))
     goto out;
   if (target && overlay_initrd (target))
