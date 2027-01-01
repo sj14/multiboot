@@ -11,6 +11,7 @@ package.overrideAttrs (old: {
       common = commands/mbconfig.c;
       common = commands/mbmap.c;
       enable = x86_64_efi;
+      enable = i386_efi;
       enable = arm64_efi;
       enable = i386_pc;
     };

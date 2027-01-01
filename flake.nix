@@ -10,6 +10,12 @@
       cross = pkgs.pkgsCross.aarch64-multiplatform;
       grub = import ./grub { inherit pkgs; };
       # GRUB builds native host utilities and freestanding target modules.
+      ia32Grub = grub.overrideAttrs (old: {
+        grubTarget = "i386-efi";
+        configureFlags = builtins.map
+          (flag: if flag == "--target=x86_64" then "--target=i386" else flag)
+          old.configureFlags;
+      });
       armGrub = grub.overrideAttrs (old: let
         cc = cross.stdenv.cc;
         prefix = cc.targetPrefix;
@@ -144,7 +150,7 @@
       packages.${system} = {
         # Keep final firmware, installers and VM test results out of the CI cache.
         ci-dependencies = pkgs.linkFarm "multiboot-ci-dependencies" {
-          inherit grub armGrub biosGrub initrds armInitrds windows;
+          inherit grub ia32Grub armGrub biosGrub initrds armInitrds windows;
         };
         go-installer = self.packages.${system}.installer-linux-amd64;
         boot-assets = bootAssets;
@@ -156,7 +162,7 @@
         installer-windows-amd64 = crossInstaller "windows" "amd64" true;
         installer-darwin-amd64 = crossInstaller "darwin" "amd64" true;
         installer-darwin-arm64 = crossInstaller "darwin" "arm64" true;
-        inherit efi bios initrds armGrub armInitrds;
+        inherit efi bios initrds ia32Grub armGrub armInitrds;
         portable = portable.package;
         release-installers = portable.release;
         sources = pkgs.runCommand "multiboot-sources" { } ''
