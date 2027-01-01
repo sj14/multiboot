@@ -54,12 +54,16 @@
           windows.cfg=${./grub/windows.cfg} \
           wimboot.efi=${pkgs.wimboot}/share/wimboot/wimboot.x86_64.efi \
           mbsetup.exe=${windows}/mbsetup.exe winpeshl.ini=${windows}/winpeshl.ini
+        grub-mkstandalone -O i386-efi -d ${ia32Grub}/lib/grub/i386-efi \
+          --locales= --fonts=unicode --themes= \
+          --modules='${efiModules} serial' \
+          -o $out/BOOTIA32.EFI ${efiFiles initrds}
         grub-mkstandalone -O arm64-efi -d ${armGrub}/lib/grub/arm64-efi \
           --locales= --fonts=unicode --themes= \
           --modules='${efiModules}' \
           -o $out/BOOTAA64.EFI ${efiFiles armInitrds}
         cd $out
-        sha256sum BOOTX64.EFI BOOTAA64.EFI > SHA256SUMS
+        sha256sum BOOTX64.EFI BOOTIA32.EFI BOOTAA64.EFI > SHA256SUMS
       '';
       tools = with pkgs; [
         coreutils
@@ -87,7 +91,7 @@
       installerTags = gui: [ "bootassets" ] ++ pkgs.lib.optional gui "gui";
       bootAssets = pkgs.runCommand "multiboot-boot-assets" {} ''
         mkdir "$out"
-        cp ${bios}/{core.img,mbr.bin,BIOS.TAR} ${efi}/{BOOTX64.EFI,BOOTAA64.EFI} "$out/"
+        cp ${bios}/{core.img,mbr.bin,BIOS.TAR} ${efi}/{BOOTX64.EFI,BOOTIA32.EFI,BOOTAA64.EFI} "$out/"
         truncate -s 128M esp.img
         ${pkgs.dosfstools}/bin/mkfs.vfat --invariant -F 32 -n MULTIBOOT esp.img
         export SOURCE_DATE_EPOCH=1700000000
