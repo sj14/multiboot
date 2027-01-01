@@ -285,9 +285,11 @@ set_number (grub_uint8_t *p, grub_uint32_t value)
 
 // Follow ordinary, single-extent ISO 9660 records in the primary volume.
 static grub_err_t
-overlay_initrd (void)
+overlay_initrd (const char *component)
 {
-  const char *names[] = { "IMAGES", "PXEBOOT", "INITRD.IMG;1" };
+  if (*component != '/' || grub_strlen (component) > ID_SIZE - sizeof ("overlay "))
+    return grub_error (GRUB_ERR_BAD_ARGUMENT, "Invalid overlay path");
+  component++;
   grub_uint8_t *buf = grub_memalign (512, 2048);
   if (!buf)
     return grub_errno;
@@ -295,8 +297,15 @@ overlay_initrd (void)
       || grub_memcmp (buf, "\1CD001\1", 7) || grub_get_unaligned16 (buf + 128) != 2048)
     goto fail;
   grub_uint8_t *entry = buf + 156;
-  for (unsigned int i = 0; i < ARRAY_SIZE (names); i++)
+  for (;;)
     {
+      const char *slash = grub_strchr (component, '/');
+      grub_size_t len = slash ? (grub_size_t) (slash - component) : grub_strlen (component);
+      if (!len || (len == 1 && *component == '.') || (len == 2 && !grub_memcmp (component, "..", 2)))
+        goto fail;
+      for (grub_size_t i = 0; i < len; i++)
+        if (!grub_isalnum (component[i]) && component[i] != '.' && component[i] != '_' && component[i] != '-')
+          goto fail;
       grub_uint64_t first = grub_get_unaligned32 (entry + 2);
       grub_uint32_t size = grub_get_unaligned32 (entry + 10);
       if (entry[25] != 2 || !size || size > 1024 * 1024 || size % 2048
@@ -312,7 +321,13 @@ overlay_initrd (void)
               grub_uint8_t *p = buf + pos;
               if (p[0] < 34 || pos + p[0] > 2048 || 33 + p[32] > p[0])
                 goto fail;
-              if (p[32] == grub_strlen (names[i]) && !grub_memcmp (p + 33, names[i], p[32]))
+              const char *name = (const char *) p + 33;
+              grub_size_t n = p[32];
+              if (!slash && n >= 2 && !grub_memcmp (name + n - 2, ";1", 2))
+                n -= 2;
+              if (!slash && n && name[n - 1] == '.')
+                n--;
+              if (n == len && !grub_strncasecmp (name, component, len))
                 {
                   if (p[1] || p[26] || p[27])
                     goto fail;
@@ -324,6 +339,9 @@ overlay_initrd (void)
         }
       if (!entry)
         goto fail;
+      if (!slash)
+        break;
+      component = slash + 1;
     }
   grub_uint64_t size = grub_get_unaligned32 (entry + 10);
   overlay.archive = grub_get_unaligned32 (entry + 2);
@@ -508,15 +526,18 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
   source_id = source->media->media_id;
   media.io_align = source->media->io_align;
   media.last_block = map.total / 4 - 1;
-  int use_overlay = argc == 4 && !grub_strcmp (argv[3], "--overlay");
-  if (argc > 1 && prepare_initrd (use_overlay ? 3 : argc, argv))
+  const char *target = NULL;
+  if (argc == 4 && !grub_strncmp (argv[3], "--overlay=", 10))
+    target = argv[3] + 10;
+  if (argc > 1 && prepare_initrd (target ? 3 : argc, argv))
     goto out;
-  if (use_overlay && overlay_initrd ())
+  if (target && overlay_initrd (target))
     goto out;
-  if (use_overlay && identity)
+  if (target && identity)
     {
       grub_memset (identity, ' ', ID_SIZE);
-      grub_memcpy (identity, "overlay", 7);
+      grub_memcpy (identity, "overlay ", 8);
+      grub_memcpy (identity + 8, target, grub_strlen (target));
     }
   grub_printf ("Multiboot: EFI DVD, %lu extents\n", (unsigned long) count);
   if (bs->install_multiple_protocol_interfaces (&device, &path_guid, &path, &block_guid, &dvd, NULL))

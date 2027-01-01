@@ -41,14 +41,14 @@ recover_init() {
     "$bb" mount -t iso9660 -o ro /dev/mapper/multiboot /run/iso || return 1
     {
         read -r first
-        read -r key size
+        read -r key value
     } < /multiboot/args || return 1
     digest=${key#mb.initrd=}
-    echo "Multiboot: expected initrd $digest $size"
+    echo "Multiboot: expected initrd $digest $value"
     if [ "$digest" = overlay ]; then
-        # Only this file receives the supplement in overlay_initrd().
-        /multiboot/read-init /run/iso/images/pxeboot/initrd.img || return 1
+        archive=/run/iso$value
     else
+        size=$value
         [ "${#digest}" = 64 ] && [ "$size" -gt 0 ] || return 1
         "$bb" find /run/iso -type f -size "${size}c" -print0 > /run/candidates || return 1
         archive=
@@ -60,8 +60,8 @@ recover_init() {
         done < /run/candidates
         "$bb" rm -f /run/candidates
         [ -n "$archive" ] || return 1
-        /multiboot/read-init "$archive" || return 1
     fi
+    /multiboot/read-init "$archive" || return 1
     "$bb" umount /run/iso
 }
 

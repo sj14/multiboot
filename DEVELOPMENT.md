@@ -159,7 +159,7 @@ The **d** submenu calls `mbdvd` with the partition UUID and ISO path. GRUB build
 
 By default, while the child image runs, GRUB observes new Linux initrd `LoadFile2` interfaces. It temporarily replaces the provider's callback, requests the original archive at its exact size and appends the aligned supplement. Passing the enlarged size to the provider failed on Debian and Ubuntu 24.04. The callback is restored after a successful read or, if still registered, when the child returns. This requires a writable protocol interface and a loader using the Linux EFI initrd device path.
 
-For images containing `/images/pxeboot/initrd.img`, the menu selects `mbdvd --overlay` instead. The virtual DVD redirects that directory entry to extra blocks at the end of the device. Reads there use the original initrd sectors, zero padding and the supplemental cpio. Linux maps only the original ISO. This requires the loader to read the primary ISO 9660 tree and accept blocks beyond the original volume size. The implementation expects `IMAGES/PXEBOOT/INITRD.IMG;1`, single extents, 2048-byte blocks and directories up to 1 MiB. It does not update Joliet or UDF trees.
+For images containing `/images/pxeboot/initrd.img`, the menu passes `--overlay=/images/pxeboot/initrd.img` to `mbdvd`. The virtual DVD redirects that directory entry to extra blocks at the end of the device. Reads there use the original initrd sectors, zero padding and the supplemental cpio. Linux maps only the original ISO. This requires the loader to read the primary ISO 9660 tree and accept blocks beyond the original volume size. The path is configurable (absolute, up to 87 bytes, simple names matching the primary tree ignoring case and optional `;1` and trailing dot). Dynamic recovery also needs the exact Linux-visible spelling. Only single extents, 2048-byte blocks and directories up to 1 MiB are supported. Joliet and UDF trees remain unchanged.
 
 After EFI boot services end, the initramfs maps the ISO read-only. The entry points are initramfs-tools premount ordering, an archiso partition uevent, a systemd generator and Debian Installer startup. The ordinary assisted path still uses `rdinit` and excludes `dvd.cpio`.
 
@@ -189,7 +189,9 @@ One EFI binary under QEMU/KVM and OVMF reached:
 | Ubuntu Server 24.04.5 and 26.04.1 | newc prefix + zstd | Installer language selection |
 | Arch Linux 2026.12.01 | newc prefix + xz | Root shell |
 
-The digest matched independent host measurements for Debian Live, Alpine and NixOS Minimal. On NixOS it selected the 6.18.71 archive alongside a 7.4 alternative. Restoring `/init` succeeded, but systemd waited for the boot volume.
+The digest matched independent host measurements for Debian Live, Alpine and NixOS Minimal. On NixOS it selected the 6.18.71 archive alongside a 7.4 alternative and reached the live shell. Writing the early Device Mapper rule after unpacking preserves the NixOS `/etc/udev/rules.d` symlink and its distribution rules.
+
+To exercise a second overlay layout, run `TEST_OVERLAY=/casper/initrd BOOT_SECONDS=145 tests/early.sh --dynamic /path/ubuntu.iso`. This replaces the Fedora path for this test only and requires the guest to confirm the overlay path. Ubuntu Server 24.04.5 reached installer language selection.
 
 This is a test-only configuration. Hashing reads the selected file once more. A loader that combines separate files or transforms the archive can produce bytes absent from the ISO. Recovery then stops without guessing. A failed recovery after replacing `/init` cannot fall back to the original init in that boot attempt.
 
