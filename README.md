@@ -86,6 +86,8 @@ Continue with **Boot an ISO**.
 
 GRUB scans the directory on each boot. Assisted boot makes the USB data partition read-only for the session. Keep the drive connected. See [boot methods and limitations](COMPATIBILITY.md) if an image fails to start.
 
+**Linux via EFI DVD (experimental):** On x86-64 UEFI with exFAT, press **d** in the main menu, then select a Linux ISO to run its own EFI loader and boot menu. The USB data partition becomes read-only when Linux maps the ISO. If the loader hangs or Linux cannot find its media, reboot and select the ISO directly from the main menu.
+
 ## Windows 11 Setup (experimental)
 
 Choose the **UEFI** entry for the USB drive in the firmware boot menu. Copy a trusted Windows x64 installation ISO into `/isos/` just like a Linux ISO. Select it from the menu and keep the drive connected. No separate extraction step or Microsoft files in this repository are required.

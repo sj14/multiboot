@@ -34,6 +34,21 @@ The table records UEFI tests. Debian Live was retested on exFAT with the three-p
 
 The separate [offline installation test](tests/debian.py) installed Debian 13.8.0 Netinst amd64 onto a blank virtual disk under UEFI and reached the installed system's login prompt with the USB drive removed. It uses a temporary copy with a serial text installer menu and automated answers. The graphical boot test uses the original ISO.
 
+## Linux via EFI DVD (experimental, x86-64 OVMF)
+
+Press **d** before choosing the ISO. This path boots the ISO's EFI loader and supplies the Linux mapping through `LoadFile2`. The tests used QEMU/KVM, emulated USB, exFAT, no internal disk and no network. Physical firmware and installation to disk remain untested with this method.
+
+| ISO | Result |
+| --- | --- |
+| Ubuntu Server 24.04.5 and 26.04.1 LTS amd64 | Installer language selection |
+| Ubuntu Mini ISO 26.04 amd64 | ISO mapped; waited for networking |
+| Debian Live 13.8.0 Standard amd64 | Live user shell |
+| Debian 13.8.0 Netinst amd64 | Graphical installer passed media detection and reached network hardware detection |
+| Arch Linux 2026.12.01 x86_64 | Live root shell |
+| NixOS Minimal 27.05pre1153835.c4761e97a7a1 | Live user shell |
+| Fedora Server 45-1.4 Netinst x86_64 | Failed: dracut timed out waiting for the installer root |
+| Alpine Standard 3.25.1 x86_64 | Failed: boot media mount failed, emergency shell |
+
 ## Legacy BIOS (SeaBIOS)
 
 Debian Live 13.8.0 Standard amd64 reached the live shell and Debian 13.8.0 Netinst amd64 reached network hardware detection in the graphical installer. Both used assisted boot on exFAT. Debian's GRUB configuration requests the EFI-only `efi_gop` and `efi_uga` modules even in BIOS mode. Their missing-module messages did not prevent booting.
@@ -47,6 +62,10 @@ Ubuntu Server has not been verified under BIOS. The BIOS path requires a PC capa
 ## Checksums (SHA-256)
 
 ```text
+2e7f55cb194892d3b5d0fb186bef78fd44cb8cde1da58a3e0df4aea9fb3ad95e  LiberNT-clang-amd64-release-840e8cd5638.iso
+13057c3b790989a1a37a7543818545152a78d6eb7e90c8cbe7b48e98fc19fbc9  alpine-standard-3.25.1-x86_64.iso
+a1e916f139a05955b943cf183b020780cca9c399b02b8f5ec4354c9e5c1dff1a  Fedora-Server-netinst-x86_64-45-1.4.iso
+f600837892e4379461bf73e6c01d15bf36902898b42541e7c0d22a296906c83e  ubuntu-mini-iso-26.04-mini-iso-amd64.iso
 cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927  ubuntu-26.04.1-live-server-amd64.iso
 f8afaefe7db7f33017f6b510526f565867b4482977c68e8b2d3b6471f274f468  archlinux-2026.12.01-x86_64.iso
 becf3421eb08a4f1aa53787cb0a300534796947922a1cb088772341119e6b293  nixos-minimal-27.05pre1153835.c4761e97a7a1-x86_64-linux.iso
