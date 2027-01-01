@@ -195,7 +195,9 @@
         };
         grub-tests = pkgs.mkShell grubTestShell;
         default = pkgs.mkShell (grubTestShell // {
-          packages = grubTestShell.packages ++ [ pkgs.go pkgs.libarchive ];
+          packages = grubTestShell.packages ++ [ pkgs.go pkgs.libarchive pkgs.squashfsTools ];
+          TEST_GRUB = "${grub}";
+          TEST_INITRDS = "${initrds}";
           EFI = "${efi}/BOOTX64.EFI";
           BIOS = "${bios}";
         });

@@ -1,0 +1,48 @@
+#!/multiboot/bin/sh
+# VM experiment: map the ISO before the distribution starts device discovery.
+export PATH=/multiboot/bin:/usr/bin:/usr/sbin:/bin:/sbin
+bb=/multiboot/bin/busybox
+
+map_iso() {
+    read -r part rest < /multiboot/args
+    expected=$(echo "${part#mb.part=}" | tr A-F a-f)
+    if [ -f /multiboot/dm-mod.ko ]; then
+        insmod /multiboot/dm-mod.ko || return 1
+    fi
+    for driver in xhci_pci usb_storage sd_mod dm_mod; do
+        modprobe -q "$driver" || :
+    done
+    for attempt in $("$bb" seq 1 30); do
+        for partition in /sys/class/block/*/partition; do
+            [ -f "$partition" ] || continue
+            disk=${partition%/partition}
+            device=/dev/${disk##*/}
+            uuid=$(blkid -p -s PART_ENTRY_UUID -o value "$device")
+            [ "$uuid" = "$expected" ] || continue
+            [ "$(blkid -p -s TYPE -o value "$device")" = exfat ] || return 1
+            /multiboot/mapper "$device" < /multiboot/map || return 1
+            # Debian live-boot skips Device Mapper during its automatic scan.
+            export LIVE_MEDIA=/dev/mapper/multiboot
+            echo "Multiboot: mapped $device before original init"
+            return 0
+        done
+        sleep 1
+    done
+    return 1
+}
+
+exec 3>&1
+mkdir -p /proc /sys /dev /run
+"$bb" mount -t proc proc /proc
+"$bb" mount -t sysfs sysfs /sys
+"$bb" mount -t devtmpfs devtmpfs /dev
+exec >/dev/ttyS0 2>&1
+echo "Multiboot: early init PID $$"
+map_iso || echo 'Multiboot: early mapping failed'
+echo 'Multiboot: restoring /init'
+"$bb" mv -f /init.original /init
+exec >&3 2>&1 3>&-
+"$bb" umount /dev
+"$bb" umount /sys
+"$bb" umount /proc
+exec /init "$@"

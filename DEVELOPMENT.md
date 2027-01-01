@@ -165,6 +165,24 @@ After EFI boot services end, the initramfs maps the ISO read-only. The entry poi
 
 `tests/check.py` exercises both methods with a separate GRUB on an El Torito image with 102 extents. The guest verifies the read-only devices and hashes the entire mapping for comparison with the host file. For a live test use `nix develop -c tests/live.sh --dvd /absolute/path/image.iso` or add `--debian-netinst` after `--dvd`. Check the screenshot against [the compatibility results](COMPATIBILITY.md).
 
+#### Early PID 1 experiment (VM only)
+
+Use a trusted ISO. Run one command at a time: `tests/live.sh` sends keys on a fixed schedule and can miss the menus under load. The test builds a temporary x86-64 EFI application specific to that ISO. It copies the original initramfs entry `init` (including symlinks) into a replacement supplement as `init.original`. For Alpine it also extracts the matching Device Mapper module from the modloop. The ISO and regular boot assets remain unchanged.
+
+```sh
+nix develop
+tests/early.sh /path/alpine.iso boot/initramfs-lts boot/modloop-lts
+tests/early.sh /path/fedora.iso images/pxeboot/initrd.img
+tests/early.sh /path/debian.iso live/initrd.img
+tests/early.sh /path/ubuntu.iso casper/initrd
+```
+
+The script checks serial markers for PID 1 and successful mapping. Inspect `screen.ppm` separately. QEMU/KVM with OVMF and USB reached login on Alpine Standard 3.25.1, the live shell on Debian Live 13.8 Standard and installer language selection on Fedora Server 45 Netinst and Ubuntu Server 24.04.5.
+
+`tests/early-init` loads USB storage drivers, probes partitions by GPT UUID without udev, creates the read-only mapping, restores `/init` and executes it as PID 1. Fedora needed a udev rule for an already active mapping during coldplug. Debian needed `LIVE_MEDIA` in the inherited environment. Without these, early mapping succeeded but media discovery failed.
+
+The test assumes the VM's controller, a working distribution `modprobe` and an explicitly selected archive. It does not discover the bootloader's chosen initrd at runtime. The host skips leading uncompressed newc archives before extracting `init`; other archive layouts and multiple kernel choices remain untested.
+
 #### Diagnosing missing boot media
 
 In the early shell, check `ls /multiboot`, `cat /run/multiboot.log` and `cat /proc/cmdline` before running setup manually. A missing supplement and a missing startup hook require different fixes.
