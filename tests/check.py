@@ -20,17 +20,17 @@ class FirmwareLoadError(RuntimeError):
     pass
 
 
-def boot(expected, marker, escape=False, *, usb=False):
+def boot(expected, marker, escape=False, *, usb=False, dvd=False):
     # OVMF occasionally fails to enumerate the emulated USB drive. Retry
     # the identical disk once, only for this specific pre-GRUB error.
     try:
-        return boot_once(expected, marker, escape, usb)
+        return boot_once(expected, marker, escape, usb, dvd)
     except FirmwareLoadError as error:
         print(f'{error}; retrying with fresh firmware state', flush=True)
-        return boot_once(expected, marker, escape, usb)
+        return boot_once(expected, marker, escape, usb, dvd)
 
 
-def boot_once(expected, marker, escape, usb):
+def boot_once(expected, marker, escape, usb, dvd):
     if usb:
         command = [scripts / 'boot.sh', 'usb.img']
     else:
@@ -77,7 +77,7 @@ def boot_once(expected, marker, escape, usb):
                         assert escaped == escape
                         return log
                     if not sent and b'Return to firmware' in log:
-                        vm.stdin.write(b'\r')
+                        vm.stdin.write(b'd\r' if dvd else b'\r')
                         vm.stdin.flush()
                         sent = True
             raise RuntimeError(f'Boot failed: {log[-1500:]}')
@@ -93,14 +93,14 @@ def run(*args):
     sp.run(args, check=True)
 
 
-def linux(firmware, assisted):
+def linux(firmware, assisted, *, dvd=False):
     # Boot the same kernel with native loopback and assisted GRUB menus.
     run('truncate', '-s', '128M', 'data.img')
     run('mkfs.exfat', 'data.img')
     tree = Path('tree')
     cfg = tree / 'boot/grub' / ('grub.cfg' if assisted else 'loopback.cfg')
     cfg.parent.mkdir(parents=True)
-    arch, console = ('AMD64', 'ttyS0,115200') if firmware == 'ia32' else ('ARM', 'ttyAMA0')
+    arch, console = ('AMD64', 'ttyS0,115200') if firmware != 'arm64' else ('ARM', 'ttyAMA0')
     cfg.write_text(f'linux /Image console={console}\ninitrd /initrd\nboot\n')
     shutil.copyfile(os.environ[f'{arch}_KERNEL'], tree / 'Image')
     shutil.copy(os.environ[f'{arch}_BUSYBOX'], 'sh')
@@ -111,7 +111,7 @@ def linux(firmware, assisted):
         os.link('sh', 'busybox')
         drivers = Path(os.environ[f'{arch}_DRIVERS'])
         modules = ['md/dm-mod']
-        if firmware == 'ia32':
+        if arch == 'AMD64':
             modules.extend(['scsi/scsi_common', 'scsi/scsi_mod', 'scsi/sd_mod',
                             'usb/storage/usb-storage', 'usb/host/xhci-hcd', 'usb/host/xhci-pci'])
         with open('modules.sh', 'w') as script:
@@ -132,15 +132,52 @@ def linux(firmware, assisted):
     with (tree / 'initrd').open('wb') as archive:
         sp.run(['cpio', '-o', '-H', 'newc'], input='\n'.join(files) + '\n',
                text=True, stdout=archive, check=True)
-    run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'linux.ISO', tree)
-    run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', 'linux.ISO')
+    if dvd:
+        make_dvd(tree)
+    else:
+        run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'linux.ISO', tree)
+        run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', 'linux.ISO')
     run(scripts / 'image.sh')
     os.environ['FIRMWARE'] = firmware
     if assisted:
         # Verify every byte read through the guest's Device Mapper table.
         with open('linux.ISO', 'rb') as iso:
             marker = hashlib.file_digest(iso, 'sha256').hexdigest()
-    boot('linux.ISO', marker, usb=True)
+    log = boot('linux.ISO', marker, usb=True, dvd=dvd)
+    if dvd:
+        assert b'Multiboot: waiting for EFI Linux initrd' in log
+        assert b'EFI DVD, 102 extents' in log
+
+
+def make_dvd(tree):
+    """Boot an independent GRUB and cross the prototype's 100-extent limit."""
+    from FATtools import Volume
+
+    Path('dvd.cfg').write_text('linux (memdisk)/Image console=ttyS0,115200\n'
+                               'initrd (memdisk)/initrd\nboot\n')
+    run('grub-mkstandalone', '-O', 'x86_64-efi', '--locales=', '--fonts=', '--themes=',
+        '--modules=linux', '-o', 'loader.efi', 'boot/grub/grub.cfg=dvd.cfg',
+        'Image=tree/Image', 'initrd=tree/initrd')
+    esp = tree / 'dvd.img'
+    run('truncate', '-s', '64M', esp)
+    run('mkfs.fat', esp)
+    run('mmd', '-i', esp, '::EFI', '::EFI/BOOT')
+    run('mcopy', '-i', esp, 'loader.efi', '::EFI/BOOT/BOOTX64.EFI')
+    run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-e', 'dvd.img',
+        '-no-emul-boot', '-o', 'linux.ISO', tree)
+    volume = Volume.vopen('data.img', 'r+b')
+    directory = volume.mkdir('isos')
+    target = directory.create('linux.ISO')
+    with open('linux.ISO', 'rb') as iso:
+        for i in range(101):
+            target.write(iso.read(65536))
+            gap = directory.create(f'gap{i}')
+            gap.write(bytes(4096))
+            gap.close()
+        target.write(iso.read())
+    target.close()
+    volume.flush()
+    Volume.vclose(volume)
 
 
 def check():
@@ -197,6 +234,10 @@ def check():
 
 
 if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as work:
+        os.chdir(work)
+        linux('uefi', True, dvd=True)
+        os.chdir(scripts)
     for firmware in ('ia32', 'arm64'):
         for assisted in (True, False):
             with tempfile.TemporaryDirectory() as work:

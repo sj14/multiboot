@@ -4,6 +4,12 @@ set -euo pipefail
 windows=false
 debian=false
 options=()
+dvd=false
+if [[ ${1:-} == --dvd ]]; then
+    [[ ${FIRMWARE:-uefi} == uefi ]] || { echo 'EFI DVD requires x86-64 UEFI.' >&2; exit 1; }
+    dvd=true
+    shift
+fi
 if [[ ${1:-} == --windows ]]; then
     [[ ${FIRMWARE:-uefi} == uefi ]] || { echo 'Windows Setup requires UEFI.' >&2; exit 1; }
     windows=true
@@ -31,6 +37,10 @@ unlink live.iso
 # Send Enter at the Multiboot and distribution menus, then capture the display.
 {
     sleep 12
+    if $dvd; then
+        echo 'sendkey d'
+        sleep 2
+    fi
     echo 'sendkey ret'
     if ! $windows; then
         sleep 12
