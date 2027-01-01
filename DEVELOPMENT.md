@@ -165,7 +165,33 @@ After EFI boot services end, the initramfs maps the ISO read-only. The entry poi
 
 `tests/check.py` exercises both methods with a separate GRUB on an El Torito image with 102 extents. The guest verifies the read-only devices and hashes the entire mapping for comparison with the host file. For a live test use `nix develop -c tests/live.sh --dvd /absolute/path/image.iso` or add `--debian-netinst` after `--dvd`. Check the screenshot against [the compatibility results](COMPATIBILITY.md).
 
-#### Early PID 1 experiment (VM only)
+#### Dynamic initramfs experiment (VM only)
+
+In `nix develop`, use trusted x86-64 images and allow enough time for each installer:
+
+```sh
+BOOT_SECONDS=145 tests/early.sh --dynamic /path/alpine.iso /path/fedora.iso /path/debian.iso /path/ubuntu.iso /path/arch.iso
+```
+
+The test builds one EFI application, prints its SHA-256 and reuses it for each emulated USB drive. Each drive has one ISO at `/isos/live.iso`. Inspect each `screen.ppm`: the serial assertions establish early mapping and init recovery, not the final boot result.
+
+GRUB supplies the same early `/init` to each guest. For Alpine it reads `dm-mod.ko` from `/boot/modloop-lts` via `squash4` before the kernel starts. Once Linux maps the original ISO, PID 1 mounts it read-only and selects a single known initramfs path. `tests/read-init.c` uses static libarchive to skip uncompressed newc prefixes and stream the main archive up to `init`. It saves a regular file or symlink, then the wrapper unmounts the ISO, restores `/init` and executes it. This requires an ISO 9660 driver and working storage drivers in the guest initramfs. The ISO and full uncompressed archive never need to be copied into an extra RAM buffer.
+
+One EFI binary under QEMU/KVM and OVMF reached:
+
+| ISO | Main archive | Screen |
+| --- | --- | --- |
+| Alpine Standard 3.25.1 | gzip | Login |
+| Fedora Server 45 Netinst | xz | Graphical installer language selection |
+| Debian Live 13.8 Standard | newc prefix + zstd | Live shell |
+| Ubuntu Server 24.04.5 and 26.04.1 | newc prefix + zstd | Installer language selection |
+| Arch Linux 2026.12.01 | newc prefix + xz | Root shell |
+
+This is a test-only configuration. It assumes the default boot entry. The path list can miss alternatives, including installer entries on a live ISO. Multiple matching paths cause an abort. A failed recovery after replacing `/init` cannot fall back to the original init in that boot attempt. Before general use, bind recovery to the archive actually loaded (for example by matching its size and content digest) and keep the existing paths available for unsupported images.
+
+Keep GRUB for now: it already supplies exFAT, ISO 9660, SquashFS, loopback and EFI chainloading. A standalone EFI manager launching the same child loader would still need to identify the selected archive and solve Linux storage discovery after `ExitBootServices()`. Revisit that choice if firmware compatibility, the cost of maintaining GRUB patches or independent UI requirements justify replacing those facilities.
+
+#### Host-prepared PID 1 experiment (VM only)
 
 Use a trusted ISO. Run one command at a time: `tests/live.sh` sends keys on a fixed schedule and can miss the menus under load. The test builds a temporary x86-64 EFI application specific to that ISO. It copies the original initramfs entry `init` (including symlinks) into a replacement supplement as `init.original`. For Alpine it also extracts the matching Device Mapper module from the modloop. The ISO and regular boot assets remain unchanged.
 

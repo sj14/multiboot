@@ -40,6 +40,16 @@
       biosGrub = import ./grub { inherit pkgs; package = pkgs.grub2; };
       bios = import ./grub/bios.nix { inherit pkgs initrds; grub = biosGrub; };
       initrds = import ./initrd { inherit pkgs; };
+      readInit = pkgs.pkgsStatic.stdenv.mkDerivation {
+        name = "multiboot-test-read-init";
+        dontUnpack = true;
+        nativeBuildInputs = [ pkgs.pkg-config ];
+        buildInputs = [ pkgs.pkgsStatic.libarchive ];
+        buildPhase = ''
+          $CC -Os -static -Wall -Wextra ${./tests/read-init.c} -o read-init $(pkg-config --static --libs libarchive)
+        '';
+        installPhase = "install -Dm755 read-init $out/bin/read-init";
+      };
       armInitrds = import ./initrd { inherit pkgs; static = cross.pkgsStatic; };
       efiModules = "part_gpt fat exfat iso9660 loopback normal regexp linux configfile mbconfig udf";
       efiFiles = archive: ''
@@ -198,6 +208,7 @@
           packages = grubTestShell.packages ++ [ pkgs.go pkgs.libarchive pkgs.squashfsTools ];
           TEST_GRUB = "${grub}";
           TEST_INITRDS = "${initrds}";
+          TEST_READ_INIT = "${readInit}/bin/read-init";
           EFI = "${efi}/BOOTX64.EFI";
           BIOS = "${bios}";
         });
