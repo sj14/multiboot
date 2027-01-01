@@ -14,7 +14,6 @@ Some items overlap, so adding the estimates would overstate the work.
 | --- | ---: |
 | Omit the `/isos/` prefix from menu entries | < 1 hour |
 | Show image sizes | 1–3 hours |
-| Show CPU architecture and boot mode (UEFI or BIOS) | < 1 hour |
 | Show the Multiboot version in the boot menu | 1–2 hours |
 | Open firmware settings on supported UEFI systems | < 1 hour |
 | Launch standalone EFI applications from `/efi/` via GRUB chainloading | 2–5 hours |

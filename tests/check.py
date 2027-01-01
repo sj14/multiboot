@@ -38,6 +38,11 @@ def boot_once(expected, marker, escape, usb):
                    'if=virtio,format=raw,snapshot=on,file=usb.img']
     print(f"Boot: {os.environ['FIRMWARE']} via {'USB' if usb else 'VirtIO'}", flush=True)
     env = dict(os.environ, MEMORY='1024')
+    platform_label = {
+        'arm64': b'(arm64, UEFI)',
+        'bios': b'(x86_64, BIOS)',
+        'uefi': b'(x86_64, UEFI)',
+    }[env['FIRMWARE']]
     with sp.Popen(command, env=env, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.STDOUT) as vm:
         log = b''
         sent = False
@@ -65,6 +70,8 @@ def boot_once(expected, marker, escape, usb):
                         vm.stdin.flush()
                         escaped = True
                     if not marker or marker.encode() in log:
+                        if sent:
+                            assert b'Return to firmware ' + platform_label in log, log[-1500:]
                         assert (b'MBDATA/isos/' in log) == (expected is None)
                         assert escaped == escape
                         return log
