@@ -47,14 +47,21 @@ static status_t __grub_efi_api
 extend (grub_efi_load_file2_t *self, node *dp, grub_efi_boolean_t policy,
         grub_efi_uintn_t *size, void *buf)
 {
-  grub_efi_uintn_t available = *size;
-  status_t s = original.load_file (self, dp, policy, size, buf);
-  if (s != GRUB_EFI_BUFFER_TOO_SMALL && s != GRUB_EFI_SUCCESS)
+  grub_efi_uintn_t original_size = 0;
+  status_t s = original.load_file (self, dp, policy, &original_size, 0);
+  if (s != GRUB_EFI_BUFFER_TOO_SMALL)
     return s;
-  grub_size_t offset = (*size + 3) & ~3UL;
+  grub_size_t available = *size;
+  grub_size_t offset = (original_size + 3) & ~3UL;
   *size = offset + length;
-  if (!buf || available < *size || s == GRUB_EFI_BUFFER_TOO_SMALL)
+  if (!buf || available < *size)
     return GRUB_EFI_BUFFER_TOO_SMALL;
+  s = original.load_file (self, dp, policy, &original_size, buf);
+  grub_printf ("DVD probe: LoadFile2 read %lu bytes, status %lx\n",
+               (unsigned long) original_size, (unsigned long) s);
+  if (s)
+    return s;
+  grub_memset ((char *) buf + original_size, 0, offset - original_size);
   grub_memcpy ((char *) buf + offset, extra, length);
   return GRUB_EFI_SUCCESS;
 }

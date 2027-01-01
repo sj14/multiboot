@@ -32,5 +32,8 @@ pkgs.runCommand "multiboot-initrds" { nativeBuildInputs = [ pkgs.cpio ]; } ''
   mkdir -p conf/conf.d
   cp ${./probe} multiboot/probe
   cp ${./register} conf/conf.d/multiboot
-  find ./multiboot conf/conf.d | sort | cpio --quiet --reproducible --owner=0:0 -o -H newc > $out/multiboot.cpio
+  mkdir -p etc/udev/rules.d
+  cp ${./rules} etc/udev/rules.d/91-multiboot.rules
+  install -m755 ${./partition} multiboot/partition
+  find ./multiboot conf etc | sort | cpio --quiet --reproducible --owner=0:0 -o -H newc > $out/multiboot.cpio
 ''

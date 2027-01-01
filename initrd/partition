@@ -1,0 +1,5 @@
+#!/multiboot/bin/sh
+read -r part iso < /multiboot/args
+expected=$(echo "${part#mb.part=}" | /multiboot/bin/tr A-F a-f)
+[ "$ID_PART_ENTRY_UUID" = "$expected" ] || exit 0
+. /multiboot/probe
