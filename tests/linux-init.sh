@@ -4,7 +4,10 @@ set -eu
 exec >/dev/console 2>&1
 /busybox mount -t proc proc /proc
 /busybox mount -t sysfs sysfs /sys
-/busybox insmod /dm-mod.ko
+if [ "$(/busybox uname -m)" = x86_64 ]; then
+    test "$(/busybox cat /sys/firmware/efi/fw_platform_size)" = 32
+fi
+. /modules.sh
 
 # Stand in for udev and initramfs-tools on the single-disk test VM.
 while [ ! -b /dev/sda3 ]; do /busybox sleep 1; done

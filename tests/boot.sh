@@ -10,12 +10,16 @@ case ${FIRMWARE:-uefi} in
       -drive "if=pflash,format=raw,readonly=on,file=$AAVMF/AAVMF_CODE.fd"
       -drive "if=pflash,format=raw,snapshot=on,file=$AAVMF/AAVMF_VARS.fd"
     ) ;;
+  ia32) firmware=(
+    -drive "if=pflash,format=raw,readonly=on,file=$IA32_OVMF/edk2-i386-code.fd"
+    -drive "if=pflash,format=raw,snapshot=on,file=$IA32_OVMF/edk2-i386-vars.fd"
+  ) ;;
   uefi) firmware=(
     -drive "if=pflash,format=raw,readonly=on,file=$OVMF/OVMF_CODE.fd"
     -drive "if=pflash,format=raw,${OVMF_VARS_DRIVE:-snapshot=on,file=$OVMF/OVMF_VARS.fd}"
   ) ;;
   bios) ;; # QEMU defaults to SeaBIOS.
-  *) echo "Expected FIRMWARE=uefi, arm64 or bios" >&2; exit 1 ;;
+  *) echo "Expected FIRMWARE=uefi, ia32, arm64 or bios" >&2; exit 1 ;;
 esac
 usb=()
 if [[ $1 != --no-usb ]]; then

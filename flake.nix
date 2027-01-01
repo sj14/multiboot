@@ -79,7 +79,11 @@
         packages = tools ++ [ pkgs.qemu pkgs.python3 pkgs.xorriso pkgs.cpio ];
         ARM_KERNEL = "${arm.linux}/Image";
         ARM_BUSYBOX = "${arm.pkgsStatic.busybox}/bin/busybox";
-        ARM_DM_MODULE = "${arm.linux.modules}/lib/modules/${arm.linux.modDirVersion}/kernel/drivers/md/dm-mod.ko.xz";
+        ARM_DRIVERS = "${arm.linux.modules}/lib/modules/${arm.linux.modDirVersion}/kernel/drivers";
+        AMD64_KERNEL = "${pkgs.linux}/bzImage";
+        AMD64_BUSYBOX = "${pkgs.pkgsStatic.busybox}/bin/busybox";
+        AMD64_DRIVERS = "${pkgs.linux.modules}/lib/modules/${pkgs.linux.modDirVersion}/kernel/drivers";
+        IA32_OVMF = "${pkgs.qemu}/share/qemu";
         PYTHONPATH = pkgs.fetchurl {
           url = "https://files.pythonhosted.org/packages/21/87/cf1a983e08f6ba817318432ae2a5a76da0e028a632393280899bba661667/fattools-1.1.23-py3-none-any.whl";
           sha256 = "b5622b49db170b00b71abe8ace25783799fe47baa52a307ec8f3d5fdc103354e";
@@ -185,6 +189,7 @@
         boot = pkgs.mkShell {
           packages = with pkgs; [ qemu python3 coreutils util-linux dosfstools exfatprogs ];
           AAVMF = "${arm.OVMF.fd}/FV";
+          IA32_OVMF = "${pkgs.qemu}/share/qemu";
           OVMF = "${pkgs.OVMF.fd}/FV";
         };
         grub-tests = pkgs.mkShell grubTestShell;

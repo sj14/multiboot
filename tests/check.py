@@ -40,6 +40,7 @@ def boot_once(expected, marker, escape, usb):
     env = dict(os.environ, MEMORY='1024')
     platform_label = {
         'arm64': b'(arm64, UEFI)',
+        'ia32': b'(IA32, UEFI)',
         'bios': b'(x86_64, BIOS)',
         'uefi': b'(x86_64, UEFI)',
     }[env['FIRMWARE']]
@@ -92,43 +93,54 @@ def run(*args):
     sp.run(args, check=True)
 
 
-def arm_linux(assisted):
+def linux(firmware, assisted):
     # Boot the same kernel with native loopback and assisted GRUB menus.
     run('truncate', '-s', '128M', 'data.img')
     run('mkfs.exfat', 'data.img')
     tree = Path('tree')
     cfg = tree / 'boot/grub' / ('grub.cfg' if assisted else 'loopback.cfg')
     cfg.parent.mkdir(parents=True)
-    cfg.write_text('linux /Image console=ttyAMA0\ninitrd /initrd\nboot\n')
-    shutil.copyfile(os.environ['ARM_KERNEL'], tree / 'Image')
-    shutil.copy(os.environ['ARM_BUSYBOX'], 'sh')
+    arch, console = ('AMD64', 'ttyS0,115200') if firmware == 'ia32' else ('ARM', 'ttyAMA0')
+    cfg.write_text(f'linux /Image console={console}\ninitrd /initrd\nboot\n')
+    shutil.copyfile(os.environ[f'{arch}_KERNEL'], tree / 'Image')
+    shutil.copy(os.environ[f'{arch}_BUSYBOX'], 'sh')
+    marker = f'{arch} userspace reached'
     files = ['init', 'sh']
     if assisted:
-        shutil.copyfile(scripts / 'arm-init.sh', 'init')
+        shutil.copyfile(scripts / 'linux-init.sh', 'init')
         os.link('sh', 'busybox')
-        with lzma.open(os.environ['ARM_DM_MODULE']) as module:
-            Path('dm-mod.ko').write_bytes(module.read())
+        drivers = Path(os.environ[f'{arch}_DRIVERS'])
+        modules = ['md/dm-mod']
+        if firmware == 'ia32':
+            modules.extend(['scsi/scsi_common', 'scsi/scsi_mod', 'scsi/sd_mod',
+                            'usb/storage/usb-storage', 'usb/host/xhci-hcd', 'usb/host/xhci-pci'])
+        with open('modules.sh', 'w') as script:
+            for name in modules:
+                target = Path(name).name + '.ko'
+                with lzma.open(drivers / (name + '.ko.xz')) as module:
+                    Path(target).write_bytes(module.read())
+                files.append(target)
+                script.write(f'/busybox insmod /{target}\n')
         for directory in ('dev', 'proc', 'sys', 'scripts', 'scripts/init-top'):
             Path(directory).mkdir()
             files.append(directory)
         Path('scripts/init-top/ORDER').touch()
-        files.extend(['busybox', 'dm-mod.ko', 'scripts/init-top/ORDER'])
+        files.extend(['busybox', 'modules.sh', 'scripts/init-top/ORDER'])
     else:
-        Path('init').write_text('#!/sh\necho "ARM64 userspace reached"\nexec /sh\n')
+        Path('init').write_text(f'#!/sh\necho "{marker}"\nexec /sh\n')
     Path('init').chmod(0o755)
     with (tree / 'initrd').open('wb') as archive:
         sp.run(['cpio', '-o', '-H', 'newc'], input='\n'.join(files) + '\n',
                text=True, stdout=archive, check=True)
-    run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'arm.ISO', tree)
-    run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', 'arm.ISO')
+    run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'linux.ISO', tree)
+    run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', 'linux.ISO')
     run(scripts / 'image.sh')
-    os.environ['FIRMWARE'] = 'arm64'
-    marker = 'ARM64 userspace reached'
+    os.environ['FIRMWARE'] = firmware
     if assisted:
         # Verify every byte read through the guest's Device Mapper table.
-        with open('arm.ISO', 'rb') as iso:
+        with open('linux.ISO', 'rb') as iso:
             marker = hashlib.file_digest(iso, 'sha256').hexdigest()
-    boot('arm.ISO', marker, usb=True)
+    boot('linux.ISO', marker, usb=True)
 
 
 def check():
@@ -166,7 +178,7 @@ def check():
                 files.append(metadata)
         run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', *files)
         run(scripts / 'image.sh')
-        for firmware in ('arm64', 'bios', 'uefi'):
+        for firmware in ('arm64', 'bios', 'uefi', 'ia32'):
             os.environ['FIRMWARE'] = firmware
             if name == 'first.iso':
                 # Exercise removable USB boot once per firmware, through ISO selection.
@@ -174,7 +186,7 @@ def check():
             elif name == nested_iso:
                 boot(name, 'Original GRUB menu')
                 boot(name, marker, escape=True)
-            elif name == 'windows.Iso' and firmware == 'arm64':
+            elif name == 'windows.Iso' and firmware in ('arm64', 'ia32'):
                 boot(name, 'Windows Setup requires x86-64 UEFI')
             elif name == 'windows.Iso' and firmware == 'bios':
                 boot(name, 'Windows Setup requires UEFI')
@@ -185,11 +197,12 @@ def check():
 
 
 if __name__ == '__main__':
-    for assisted in (True, False):
-        with tempfile.TemporaryDirectory() as work:
-            os.chdir(work)
-            arm_linux(assisted)
-            os.chdir(scripts)
+    for firmware in ('ia32', 'arm64'):
+        for assisted in (True, False):
+            with tempfile.TemporaryDirectory() as work:
+                os.chdir(work)
+                linux(firmware, assisted)
+                os.chdir(scripts)
     with tempfile.TemporaryDirectory() as work:
         os.chdir(work)
         check()

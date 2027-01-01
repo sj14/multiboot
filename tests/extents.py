@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as work:
     for layout in layouts:
         print(f'GRUB map test: {layout}', flush=True)
         make_image(expected, layout)
-        for firmware in ('bios', 'uefi', 'arm64'):
+        for firmware in ('bios', 'uefi', 'ia32', 'arm64'):
             verify(expected, firmware, layout)
         Path('usb.img').unlink()
         Path('esp.img').unlink()
