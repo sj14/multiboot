@@ -58,6 +58,7 @@ def boot_once(expected, marker, escape, usb):
                         continue
                     for name in images:
                         assert (f'Found /isos/{name}'.encode() in log) == (expected == name)
+                    assert b'Found /isos/._' not in log
                     if escape and b'Press Esc within' in log and not escaped:
                         vm.stdin.write(b'\x1b')
                         vm.stdin.flush()
@@ -149,6 +150,10 @@ def check():
             run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', name, 'tree')
             menu.unlink(missing_ok=True)
             files.append(name)
+            if name == 'first.iso':
+                metadata = Path('._first.iso')
+                metadata.write_bytes(b'AppleDouble metadata')
+                files.append(metadata)
         run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', *files)
         run(scripts / 'image.sh')
         for firmware in ('arm64', 'bios', 'uefi'):
