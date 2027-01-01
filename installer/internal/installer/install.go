@@ -14,7 +14,8 @@ import (
 )
 
 func validateAssets() error {
-	if len(mbr) != 440 || len(core) == 0 || len(core) > biosSize*sector || len(efi) == 0 || len(armEFI) == 0 || len(archive) == 0 || len(espImage) == 0 {
+	if len(mbr) != 440 || len(core) == 0 || len(core) > biosSize*sector ||
+		len(efi) == 0 || len(ia32EFI) == 0 || len(armEFI) == 0 || len(archive) == 0 || len(espImage) == 0 {
 		return errors.New("missing or invalid boot assets; build with nix build .#go-installer")
 	}
 	return nil
@@ -141,6 +142,7 @@ func replaceFiles(esp fs.Filesystem, buffer *espBuffer) error {
 		data         []byte
 	}{
 		{"/EFI/BOOT/NEW.EFI", "/EFI/BOOT/BOOTX64.EFI", efi},
+		{"/EFI/BOOT/NEWIA32.EFI", "/EFI/BOOT/BOOTIA32.EFI", ia32EFI},
 		{"/EFI/BOOT/NEWAA64.EFI", "/EFI/BOOT/BOOTAA64.EFI", armEFI},
 		{"/NEW.TAR", "/BIOS.TAR", archive},
 	}

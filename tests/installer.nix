@@ -46,7 +46,7 @@ pkgs.testers.runNixOSTest {
     ${pkgs.lib.optionalString (!portable) ''
       machine.succeed("${pkgs.exfatprogs}/bin/fsck.exfat -n /dev/sda3")
       machine.succeed("${pkgs.dosfstools}/bin/fsck.fat -n /dev/sda2")
-      machine.succeed("${pkgs.mtools}/bin/mdir -i /dev/sda2 ::EFI/BOOT/BOOTX64.EFI ::EFI/BOOT/BOOTAA64.EFI ::BIOS.TAR")
+      machine.succeed("${pkgs.mtools}/bin/mdir -i /dev/sda2 ::EFI/BOOT/BOOTX64.EFI ::EFI/BOOT/BOOTIA32.EFI ::EFI/BOOT/BOOTAA64.EFI ::BIOS.TAR")
       # The GUI passes the selected insertion's diskseq through pkexec.
       seq = machine.succeed("cat /sys/class/block/sda/diskseq").strip()
       machine.succeed("env -i HOME=/proc/no-cache ${installer}/bin/multiboot | grep Usage")
@@ -85,11 +85,11 @@ pkgs.testers.runNixOSTest {
       machine.succeed("echo 'ERASE /dev/sda' | script -qec 'multiboot install /dev/sda' /dev/null")
       machine.succeed("${pkgs.mtools}/bin/mcopy -i /dev/sda2 /etc/hostname ::KEEP.TXT")
       # Simulate a drive prepared before ARM64 support.
-      machine.succeed("${pkgs.mtools}/bin/mdel -i /dev/sda2 ::EFI/BOOT/BOOTAA64.EFI")
+      machine.succeed("${pkgs.mtools}/bin/mdel -i /dev/sda2 ::EFI/BOOT/BOOTIA32.EFI ::EFI/BOOT/BOOTAA64.EFI")
       machine.succeed("sha256sum /dev/sda3 > /tmp/reference-data")
       machine.succeed("PATH=/empty ${installer}/bin/multiboot update /dev/sda")
       machine.succeed("sha256sum -c /tmp/reference-data")
-      machine.succeed("${pkgs.mtools}/bin/mdir -i /dev/sda2 ::EFI/BOOT/BOOTAA64.EFI")
+      machine.succeed("${pkgs.mtools}/bin/mdir -i /dev/sda2 ::EFI/BOOT/BOOTIA32.EFI ::EFI/BOOT/BOOTAA64.EFI")
       machine.succeed("${pkgs.mtools}/bin/mtype -i /dev/sda2 ::KEEP.TXT | cmp - /etc/hostname")
       machine.succeed("${pkgs.dosfstools}/bin/fsck.fat -n /dev/sda2")
     ''}

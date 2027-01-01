@@ -16,6 +16,9 @@ var mbr []byte
 //go:embed boot/BOOTX64.EFI
 var efi []byte
 
+//go:embed boot/BOOTIA32.EFI
+var ia32EFI []byte
+
 //go:embed boot/BOOTAA64.EFI
 var armEFI []byte
 
