@@ -17,7 +17,6 @@ Some items overlap, so adding the estimates would overstate the work.
 | Show image sizes | 1–3 hours |
 | Show CPU architecture and boot mode (UEFI or BIOS) | < 1 hour |
 | Show the Multiboot version in the boot menu | 1–2 hours |
-| Add reboot and power-off actions | < 1 hour |
 | Open firmware settings on supported UEFI systems | < 1 hour |
 | Launch standalone EFI applications from `/efi/` via GRUB chainloading | 2–5 hours |
 | Support spaces in ISO filenames across GRUB, Linux initramfs and Windows Setup | 0.5–1 day |
