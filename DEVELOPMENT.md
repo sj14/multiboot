@@ -145,6 +145,23 @@ When trade-offs arise, use this order:
 
 Keep the GRUB sector map, Debian hooks and integration tests. Let the distribution initialize hardware. Reconsider the GRUB patch if maintaining it across upgrades becomes costly. Add a plugin framework only if concrete requirements justify it.
 
+## LoadFile2 experiment (branch only, VM use only)
+
+This branch forces `/casper`, `/live` and `/arch` through the x86-64 EFI DVD. Run `nix develop -c env MEMORY=3072 BOOT_SECONDS=155 tests/live.sh /absolute/path/image.iso` with a trusted image. Compare `sha256sum` of the input with the `/dev/mapper/multiboot` digest in `guest.log`, then inspect `screen.ppm`. A matching digest alone does not establish that the distribution found its live filesystem.
+
+QEMU/KVM with OVMF, emulated USB, exFAT, one extent per ISO, default menu entry, no network or installation disk:
+
+| ISO | SHA-256 matched | Final screen |
+| --- | --- | --- |
+| Ubuntu Server 24.04.5 LTS amd64 | yes | Installer language selection |
+| Ubuntu Server 26.04.1 LTS amd64 | yes | Installer language selection |
+| Debian Live 13.8.0 Standard amd64 | yes | Live user shell |
+| Arch Linux 2026.12.01 x86_64 | yes | Live root shell |
+
+The ISO loader supplies the kernel command line. The prototype observes the Linux initrd protocol, replaces its callback, requests the original archive at its exact size and appends the helpers, sector map and boot arguments. Passing the enlarged size to the original callback failed on Debian and Ubuntu 24.04. The initramfs-tools probe appends to the premount order and exports `LIVE_MEDIA` for Debian. The archiso probe runs from a partition uevent and creates the ISO UUID link before hashing the device.
+
+Keep the main branch for normal use. This experiment assumes a writable protocol interface, a single boot attempt, at most 100 extents and a short ISO path. It lacks callback restoration, complete error handling and a timeout-safe replacement for hashing inside a udev worker. The three-argument test command also supersedes the one-argument DVD fallback described below. Retain the existing boot methods until these constraints and firmware compatibility have been addressed.
+
 ## Virtual DVD (experimental)
 
 On x86-64 UEFI, `grub/linux.cfg` tries `mbdvd` for exFAT images with `/efi/boot/bootx64.efi` when neither Windows Setup nor a GRUB menu matched. The firmware must recognize the ISO's El Torito EFI partition. The loader must finish reading the DVD before `ExitBootServices()`.
