@@ -1,0 +1,6 @@
+(
+    echo "DVD probe: init-premount"
+    /multiboot/setup
+    cat /run/multiboot.log
+    /multiboot/bin/busybox sha256sum /dev/mapper/multiboot
+) >/dev/ttyS0 2>&1
