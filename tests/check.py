@@ -93,7 +93,7 @@ def run(*args):
     sp.run(args, check=True)
 
 
-def linux(firmware, assisted, *, dvd=False):
+def linux(firmware, assisted, *, dvd=False, overlay=False):
     # Boot the same kernel with native loopback and assisted GRUB menus.
     run('truncate', '-s', '128M', 'data.img')
     run('mkfs.exfat', 'data.img')
@@ -133,7 +133,7 @@ def linux(firmware, assisted, *, dvd=False):
         sp.run(['cpio', '-o', '-H', 'newc'], input='\n'.join(files) + '\n',
                text=True, stdout=archive, check=True)
     if dvd:
-        make_dvd(tree)
+        make_dvd(tree, overlay)
     else:
         run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'linux.ISO', tree)
         run('python3', '-Wignore::SyntaxWarning', scripts / 'data.py', 'linux.ISO')
@@ -145,19 +145,27 @@ def linux(firmware, assisted, *, dvd=False):
             marker = hashlib.file_digest(iso, 'sha256').hexdigest()
     log = boot('linux.ISO', marker, usb=True, dvd=dvd)
     if dvd:
-        assert b'Multiboot: waiting for EFI Linux initrd' in log
+        assert (b'Multiboot: waiting for EFI Linux initrd' in log) == (not overlay)
         assert b'EFI DVD, 102 extents' in log
 
 
-def make_dvd(tree):
+def make_dvd(tree, overlay):
     """Boot an independent GRUB and cross the prototype's 100-extent limit."""
     from FATtools import Volume
 
+    initrd = '(memdisk)/initrd'
+    if overlay:
+        initrd = '/images/pxeboot/initrd.img'
+        target = tree / initrd.lstrip('/')
+        target.parent.mkdir(parents=True)
+        (tree / 'initrd').rename(target)
     Path('dvd.cfg').write_text('linux (memdisk)/Image console=ttyS0,115200\n'
-                               'initrd (memdisk)/initrd\nboot\n')
+                               + (f'search --file --set=root {initrd}\n' if overlay else '')
+                               + f'initrd {initrd}\nboot\n')
     run('grub-mkstandalone', '-O', 'x86_64-efi', '--locales=', '--fonts=', '--themes=',
-        '--modules=linux', '-o', 'loader.efi', 'boot/grub/grub.cfg=dvd.cfg',
-        'Image=tree/Image', 'initrd=tree/initrd')
+        '--modules=linux iso9660 search search_fs_file', '-o', 'loader.efi',
+        'boot/grub/grub.cfg=dvd.cfg', 'Image=tree/Image',
+        *([] if overlay else ['initrd=tree/initrd']))
     esp = tree / 'dvd.img'
     run('truncate', '-s', '64M', esp)
     run('mkfs.fat', esp)
@@ -234,10 +242,11 @@ def check():
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory() as work:
-        os.chdir(work)
-        linux('uefi', True, dvd=True)
-        os.chdir(scripts)
+    for overlay in (False, True):
+        with tempfile.TemporaryDirectory() as work:
+            os.chdir(work)
+            linux('uefi', True, dvd=True, overlay=overlay)
+            os.chdir(scripts)
     for firmware in ('ia32', 'arm64'):
         for assisted in (True, False):
             with tempfile.TemporaryDirectory() as work:

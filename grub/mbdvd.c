@@ -43,6 +43,10 @@ static grub_efi_handle_t provider_handle;
 static char *extra;
 static grub_size_t length;
 static char *arguments;
+static struct {
+  grub_uint64_t start, archive, blocks, directory, size;
+  grub_uint8_t record[2048];
+} overlay;
 
 static char *
 get_args (grub_size_t *size)
@@ -205,19 +209,11 @@ add_run (struct sector_map *map)
   return GRUB_ERR_NONE;
 }
 
-static status_t __grub_efi_api
-read_blocks (block_io *io, grub_uint32_t id, grub_efi_lba_t lba,
-             grub_efi_uintn_t bytes, void *buffer)
+static status_t
+read_iso (grub_efi_lba_t lba, grub_efi_uintn_t bytes, void *buffer)
 {
   grub_size_t lo = 0, hi = count;
   grub_uint64_t sector = lba * 4;
-  if (id != io->media->media_id)
-    return GRUB_EFI_MEDIA_CHANGED;
-  if (bytes % 2048)
-    return GRUB_EFI_BAD_BUFFER_SIZE;
-  if (!buffer || lba > media.last_block || bytes / 2048 > media.last_block - lba + 1)
-    return GRUB_EFI_INVALID_PARAMETER;
-
   while (hi - lo > 1)
     {
       grub_size_t mid = (lo + hi) / 2;
@@ -239,6 +235,127 @@ read_blocks (block_io *io, grub_uint32_t id, grub_efi_lba_t lba,
       bytes -= size;
       sector += size / 512;
       lo++;
+    }
+  return GRUB_EFI_SUCCESS;
+}
+
+// ISO 9660 stores extent addresses and sizes in both byte orders.
+static void
+set_number (grub_uint8_t *p, grub_uint32_t value)
+{
+  grub_set_unaligned32 (p, grub_cpu_to_le32 (value));
+  grub_set_unaligned32 (p + 4, grub_cpu_to_be32 (value));
+}
+
+// Follow ordinary, single-extent ISO 9660 records in the primary volume.
+static grub_err_t
+overlay_initrd (void)
+{
+  const char *names[] = { "IMAGES", "PXEBOOT", "INITRD.IMG;1" };
+  grub_uint8_t *buf = grub_memalign (512, 2048);
+  if (!buf)
+    return grub_errno;
+  if (media.last_block < 16 || read_iso (16, 2048, buf)
+      || grub_memcmp (buf, "\1CD001\1", 7) || grub_get_unaligned16 (buf + 128) != 2048)
+    goto fail;
+  grub_uint8_t *entry = buf + 156;
+  for (unsigned int i = 0; i < ARRAY_SIZE (names); i++)
+    {
+      grub_uint64_t first = grub_get_unaligned32 (entry + 2);
+      grub_uint32_t size = grub_get_unaligned32 (entry + 10);
+      if (entry[25] != 2 || !size || size > 1024 * 1024 || size % 2048
+          || first + size / 2048 > media.last_block + 1)
+        goto fail;
+      entry = 0;
+      for (grub_uint64_t block = first; !entry && block < first + size / 2048; block++)
+        {
+          if (read_iso (block, 2048, buf))
+            goto fail;
+          for (unsigned int pos = 0; pos < 2048 && buf[pos]; pos += buf[pos])
+            {
+              grub_uint8_t *p = buf + pos;
+              if (p[0] < 34 || pos + p[0] > 2048 || 33 + p[32] > p[0])
+                goto fail;
+              if (p[32] == grub_strlen (names[i]) && !grub_memcmp (p + 33, names[i], p[32]))
+                {
+                  if (p[1] || p[26] || p[27])
+                    goto fail;
+                  entry = p;
+                  overlay.directory = block;
+                  break;
+                }
+            }
+        }
+      if (!entry)
+        goto fail;
+    }
+  grub_uint64_t size = grub_get_unaligned32 (entry + 10);
+  overlay.archive = grub_get_unaligned32 (entry + 2);
+  overlay.size = size;
+  overlay.blocks = (size + 2047) / 2048;
+  if (entry[25] || !size || overlay.archive + overlay.blocks > media.last_block + 1
+      || media.last_block >= 0xffffffff || overlay.blocks * 2048 + length > 0xffffffff)
+    goto fail;
+  overlay.start = media.last_block + 1;
+  set_number (entry + 2, overlay.start);
+  set_number (entry + 10, overlay.blocks * 2048 + length);
+  grub_memcpy (overlay.record, buf, 2048);
+  media.last_block += overlay.blocks + (length + 2047) / 2048;
+  grub_free (buf);
+  return GRUB_ERR_NONE;
+fail:
+  grub_free (buf);
+  return grub_error (GRUB_ERR_BAD_FS, "Unsupported ISO initrd layout");
+}
+
+static status_t __grub_efi_api
+read_blocks (block_io *io, grub_uint32_t id, grub_efi_lba_t lba,
+             grub_efi_uintn_t bytes, void *buffer)
+{
+  if (id != io->media->media_id)
+    return GRUB_EFI_MEDIA_CHANGED;
+  if (bytes % 2048)
+    return GRUB_EFI_BAD_BUFFER_SIZE;
+  if (!buffer || lba > media.last_block || bytes / 2048 > media.last_block - lba + 1)
+    return GRUB_EFI_INVALID_PARAMETER;
+  if (!overlay.start)
+    return read_iso (lba, bytes, buffer);
+
+  // The virtual tail aliases the original initrd, followed by our cpio.
+  char *out = buffer;
+  while (bytes)
+    {
+      grub_size_t n = bytes;
+      status_t status = GRUB_EFI_SUCCESS;
+      if (lba < overlay.start)
+        {
+          n = grub_min (n, (overlay.start - lba) * 2048);
+          status = read_iso (lba, n, out);
+          if (lba <= overlay.directory && overlay.directory < lba + n / 2048)
+            grub_memcpy (out + (overlay.directory - lba) * 2048, overlay.record, 2048);
+        }
+      else if (lba < overlay.start + overlay.blocks)
+        {
+          n = grub_min (n, (overlay.start + overlay.blocks - lba) * 2048);
+          status = read_iso (overlay.archive + (lba - overlay.start), n, out);
+          if (lba + n / 2048 == overlay.start + overlay.blocks)
+            {
+              grub_size_t padding = overlay.blocks * 2048 - overlay.size;
+              grub_memset (out + n - padding, 0, padding);
+            }
+        }
+      else
+        {
+          grub_size_t offset = (lba - overlay.start - overlay.blocks) * 2048;
+          grub_size_t used = grub_min (n, length - offset);
+          grub_memcpy (out, extra + offset, used);
+          grub_memset (out + used, 0, n - used);
+        }
+      if (status)
+        return status;
+      out += n;
+      bytes -= n;
+      lba += n / 2048;
     }
   return GRUB_EFI_SUCCESS;
 }
@@ -310,7 +427,7 @@ boot_child (void)
   if (status != GRUB_EFI_SUCCESS)
     return grub_error (GRUB_ERR_BAD_OS, "Cannot load DVD EFI loader: %lx", (unsigned long) status);
   grub_efi_boot_services_t *bs = grub_efi_system_table->boot_services;
-  if (extra)
+  if (extra && !overlay.start)
     {
       status = bs->create_event (GRUB_EFI_EVT_NOTIFY_SIGNAL, GRUB_EFI_TPL_CALLBACK,
                                  observe, 0, &event);
@@ -355,7 +472,10 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
   source_id = source->media->media_id;
   media.io_align = source->media->io_align;
   media.last_block = map.total / 4 - 1;
-  if (argc > 1 && prepare_initrd (argc, argv))
+  int use_overlay = argc == 4 && !grub_strcmp (argv[3], "--overlay");
+  if (argc > 1 && prepare_initrd (use_overlay ? 3 : argc, argv))
+    goto out;
+  if (use_overlay && overlay_initrd ())
     goto out;
   grub_printf ("Multiboot: EFI DVD, %lu extents\n", (unsigned long) count);
   if (bs->install_multiple_protocol_interfaces (&device, &path_guid, &path, &block_guid, &dvd, NULL))
@@ -377,12 +497,13 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
   if (!bs->uninstall_multiple_protocol_interfaces (device, &path_guid, &path, &block_guid, &dvd, NULL))
     device = 0;
 out:
-  grub_free (extra);
-  extra = 0;
-  length = 0;
   grub_file_close (file);
   if (!device)
     {
+      overlay.start = 0;
+      grub_free (extra);
+      extra = 0;
+      length = 0;
       grub_free (runs);
       runs = 0;
       count = 0;
