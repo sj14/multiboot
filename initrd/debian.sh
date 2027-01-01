@@ -11,4 +11,6 @@ stage="register Debian installation media"
 mkdir -p /run/udev/rules.d
 echo 'SUBSYSTEM=="block", KERNEL=="dm-*", ATTR{dm/name}=="multiboot", ENV{ID_CDROM}="1"' \
     > /run/udev/rules.d/99-multiboot.rules
-udevadm control --reload
+if [ -S /run/udev/control ]; then
+    udevadm control --reload
+fi

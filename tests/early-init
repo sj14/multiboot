@@ -9,6 +9,9 @@ map_iso() {
     if [ -f /multiboot/dm-mod.ko ]; then
         insmod /multiboot/dm-mod.ko || return 1
     fi
+    if [ -f /multiboot/md.udeb ]; then
+        (set -e; . /multiboot/debian.sh) || return 1
+    fi
     for driver in xhci_pci usb_storage sd_mod dm_mod; do
         modprobe -q "$driver" || :
     done
@@ -38,7 +41,6 @@ map_iso() {
 recover_init() {
     modprobe -q isofs || :
     mkdir -p /run/iso
-    "$bb" mount -t iso9660 -o ro /dev/mapper/multiboot /run/iso || return 1
     {
         read -r first
         read -r key value
@@ -46,8 +48,11 @@ recover_init() {
     digest=${key#mb.initrd=}
     echo "Multiboot: expected initrd $digest $value"
     if [ "$digest" = overlay ]; then
-        archive=/run/iso$value
+        # Match the primary directory records GRUB patched, including aliases.
+        "$bb" mount -t iso9660 -o ro,norock,nojoliet /dev/mapper/multiboot /run/iso || return 1
+        archive=/run/iso$(echo "$value" | tr A-Z a-z)
     else
+        "$bb" mount -t iso9660 -o ro /dev/mapper/multiboot /run/iso || return 1
         size=$value
         [ "${#digest}" = 64 ] && [ "$size" -gt 0 ] || return 1
         "$bb" find /run/iso -type f -size "${size}c" -print0 > /run/candidates || return 1

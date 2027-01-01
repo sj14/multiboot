@@ -65,8 +65,13 @@ for iso in "${images[@]}"; do
     grep -aoF 'before original init' "$guest/guest.log"
     if $dynamic; then
         if [[ ${TEST_OVERLAY:-} == auto ]]; then
-            grep -aoF 'Multiboot: detected overlay /' "$guest/guest.log"
-            grep -aoF 'Multiboot: expected initrd overlay /' "$guest/guest.log"
+            selected=$(sed -n 's/.*Multiboot: expected initrd overlay \(\/[[:graph:]]*\).*/\1/p' "$guest/guest.log")
+            [[ -n $selected ]]
+            grep -aoF "Multiboot: detected overlay $selected" "$guest/guest.log"
+            grep -aoF "Multiboot: /run/iso$selected at offset" "$guest/guest.log"
+            if [[ -n ${EXPECTED_OVERLAY:-} ]]; then
+                [[ $selected == "$EXPECTED_OVERLAY" ]]
+            fi
         elif [[ -n ${TEST_OVERLAY:-} ]]; then
             grep -aoF "Multiboot: expected initrd overlay $TEST_OVERLAY" "$guest/guest.log"
         fi

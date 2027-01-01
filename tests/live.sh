@@ -44,6 +44,10 @@ unlink live.iso
     echo 'sendkey ret'
     if ! $windows; then
         sleep 12
+        if [[ ${TEST_SECOND_ENTRY:-} == yes ]]; then
+            echo 'sendkey down'
+            sleep 1
+        fi
         echo 'sendkey ret'
         if $debian; then
             # Accept the default language, country and keyboard layout.

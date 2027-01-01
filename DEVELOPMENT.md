@@ -159,7 +159,7 @@ The **d** submenu calls `mbdvd` with the partition UUID and ISO path. GRUB build
 
 By default, while the child image runs, GRUB observes new Linux initrd `LoadFile2` interfaces. It temporarily replaces the provider's callback, requests the original archive at its exact size and appends the aligned supplement. Passing the enlarged size to the provider failed on Debian and Ubuntu 24.04. The callback is restored after a successful read or, if still registered, when the child returns. This requires a writable protocol interface and a loader using the Linux EFI initrd device path.
 
-For images containing `/images/pxeboot/initrd.img`, the menu passes `--overlay=/images/pxeboot/initrd.img` to `mbdvd`. The virtual DVD redirects that directory entry to extra blocks at the end of the device. Reads there use the original initrd sectors, zero padding and the supplemental cpio. Linux maps only the original ISO. This requires the loader to read the primary ISO 9660 tree and accept blocks beyond the original volume size. The path is configurable (absolute, up to 87 bytes, simple names matching the primary tree ignoring case and optional `;1` and trailing dot). Dynamic recovery also needs the exact Linux-visible spelling. Only single extents, 2048-byte blocks and directories up to 1 MiB are supported. Joliet and UDF trees remain unchanged.
+For images containing `/images/pxeboot/initrd.img`, the menu passes `--overlay=/images/pxeboot/initrd.img` to `mbdvd`. The virtual DVD redirects that directory entry to extra blocks at the end of the device. Reads there use the original initrd sectors, zero padding and the supplemental cpio. Linux maps only the original ISO. This requires the loader to read the primary ISO 9660 tree and accept blocks beyond the original volume size. The path is configurable (absolute, up to 87 bytes, simple names matching the primary tree ignoring case and optional `;1` and trailing dot). Only single extents, 2048-byte blocks and directories up to 1 MiB are supported. Joliet and UDF trees remain unchanged.
 
 After EFI boot services end, the initramfs maps the ISO read-only. The entry points are initramfs-tools premount ordering, an archiso partition uevent, a systemd generator and Debian Installer startup. The ordinary assisted path still uses `rdinit` and excludes `dvd.cpio`.
 
@@ -199,9 +199,18 @@ To test automatic overlay selection on trusted images:
 TEST_OVERLAY=auto BOOT_SECONDS=145 tests/early.sh --dynamic /path/fedora.iso /path/ubuntu.iso
 ```
 
-`--overlay=auto` scans the primary ISO 9660 directory tree for file names beginning with `initrd` or `initramfs` and checks the first sector for newc, gzip, xz, zstd or LZ4 magic. The scan allows eight directory levels including root and 4096 sector reads. The existing overlay path limits still apply. The inferred lowercase path must also exist on the Linux mount. Rock Ridge names may differ. Compression alone cannot prove that a file contains `/init`, and the scan cannot see the user's subsequent menu selection. Keep this mode opt-in.
+`--overlay=auto` scans the primary ISO 9660 directory tree for file names beginning with `initrd` or `initramfs` and checks the first sector for newc, gzip, xz, zstd or LZ4 magic. The scan allows eight directory levels including root, 4096 sector reads and up to 32 matching entries. The existing overlay path limits still apply. If any target fails validation, GRUB stops before registering the DVD. Compression alone cannot prove that a file contains `/init`. Keep this mode opt-in.
 
-One EFI binary selected `/images/pxeboot/initrd.img` on Fedora Server 45 and `/casper/initrd` on Ubuntu Server 24.04.5. Both reached installer language selection. With Debian Live 13.8 the same test is expected to exit nonzero: check `guest.log` for `Ambiguous ISO initramfs`. GRUB returns to the menu before launching the loader. Use the default dynamic LoadFile2 test on that image.
+Each matching directory entry gets a separate virtual range, including aliases in the same sector. All ranges share the supplement in memory. Reads substitute the selected archive's path in the identity field. Early init mounts the primary tree with `norock,nojoliet` so it can resolve that name even when Rock Ridge supplies a different spelling. This assumes the loader selects one matching initramfs per boot.
+
+Fedora Server 45 and Ubuntu Server 24.04.5 reached installer language selection. Debian Live 13.8 reached the live shell with four overlays, selecting the versioned alias. Debian Netinst 13.8 used three overlays and the Device Mapper package from the ISO. Verify both original menu choices separately:
+
+```sh
+TEST_OVERLAY=auto EXPECTED_OVERLAY=/install.amd/gtk/initrd.gz tests/early.sh --dynamic /path/netinst.iso
+TEST_OVERLAY=auto TEST_SECOND_ENTRY=yes EXPECTED_OVERLAY=/install.amd/initrd.gz tests/early.sh --dynamic /path/netinst.iso
+```
+
+Both entries reached language selection, respectively in graphical and text mode. These tests check the selected archive against the boot log; inspect the screenshots separately.
 
 This is a test-only configuration. Hashing reads the selected file once more. A loader that combines separate files or transforms the archive can produce bytes absent from the ISO. Recovery then stops without guessing. A failed recovery after replacing `/init` cannot fall back to the original init in that boot attempt.
 
