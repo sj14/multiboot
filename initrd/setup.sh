@@ -24,7 +24,9 @@ for arg in $cmdline; do
 done
 case $part in ''|*[!0-9a-fA-F-]*) exit 1 ;; esac
 case $iso in /isos/*.[iI][sS][oO]) ;; *) exit 1 ;; esac
-case ${iso#/isos/} in *[!a-zA-Z0-9._+-]*) exit 1 ;; esac
+case $iso in
+    *//*|*/./*|*/../*|*[!a-zA-Z0-9._+/-]*) exit 1 ;;
+esac
 log "Assisted boot: $iso"
 
 link=/dev/disk/by-partuuid/$(echo "$part" | tr A-F a-f)

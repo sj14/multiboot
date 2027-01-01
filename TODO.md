@@ -20,7 +20,6 @@ Some items overlap, so adding the estimates would overstate the work.
 | Add reboot and power-off actions | < 1 hour |
 | Open firmware settings on supported UEFI systems | < 1 hour |
 | Launch standalone EFI applications from `/efi/` via GRUB chainloading | 2–5 hours |
-| Discover ISOs one directory level below `/isos/`, keeping folder names visible | 3–6 hours |
 | Support spaces in ISO filenames across GRUB, Linux initramfs and Windows Setup | 0.5–1 day |
 | Sort images alphabetically | 0.5–1 day |
 | Offer assisted and native boot in a submenu | 0.5–1 day |

@@ -11,7 +11,8 @@ import hashlib
 import lzma
 
 scripts = Path(__file__).resolve().parent
-images = ('first.iso', 'second.iso', 'unknown.iso', 'windows.Iso')
+nested_iso = 'Linux/Ubuntu/LTS/second.iso'
+images = ('first.iso', nested_iso, 'unknown.iso', 'windows.Iso')
 usb_failure = re.compile(rb'BdsDxe: failed to load [^\r\n]*(?:QEMU USB|USB\()[^\r\n]*[\r\n]')
 
 
@@ -124,10 +125,10 @@ def arm_linux(assisted):
 
 def check():
     run('truncate', '-s', '64M', 'data.img')
-    run('mkfs.exfat', 'data.img')
     cfg = Path('tree/boot/grub/loopback.cfg')
     cfg.parent.mkdir(parents=True)
     for name in (*images, None):
+        run('mkfs.exfat', 'data.img')
         print(f'Boot test: {name or "empty directory"}', flush=True)
         files = []
         marker = None
@@ -145,7 +146,8 @@ def check():
                 marker = f'Loaded /isos/{name}'
                 cfg.write_text('echo "Loaded $iso_path"\nsleep 10\n')
             menu = cfg.with_name('grub.cfg')
-            if name == 'second.iso':
+            Path(name).parent.mkdir(parents=True, exist_ok=True)
+            if name == nested_iso:
                 menu.write_text('echo "Original GRUB menu"\nsleep 10\n')
             run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', name, 'tree')
             menu.unlink(missing_ok=True)
@@ -161,7 +163,7 @@ def check():
             if name == 'first.iso':
                 # Exercise removable USB boot once per firmware, through ISO selection.
                 boot(name, marker, usb=True)
-            elif name == 'second.iso':
+            elif name == nested_iso:
                 boot(name, 'Original GRUB menu')
                 boot(name, marker, escape=True)
             elif name == 'windows.Iso' and firmware == 'arm64':
