@@ -29,6 +29,7 @@ The table records UEFI tests. Debian Live was retested on exFAT with the three-p
 | Debian Live 13.8.0 Standard amd64 | Live shell | Assisted, `/boot/grub/grub.cfg` |
 | Debian 13.8.0 Netinst amd64 | Network hardware detection | Assisted, graphical installer |
 | Arch Linux 2026.12.01 x86_64 | Live root shell | Native, `/boot/grub/loopback.cfg` |
+| LiberNT clang amd64 release 840e8cd5638 | Desktop with contiguous and fragmented (six extents) ISO | Virtual EFI DVD, x86-64 |
 | NixOS Minimal 27.05pre1153835.c4761e97a7a1 | Live shell | Assisted, `/EFI/BOOT/grub.cfg` |
 
 The separate [offline installation test](tests/debian.py) installed Debian 13.8.0 Netinst amd64 onto a blank virtual disk under UEFI and reached the installed system's login prompt with the USB drive removed. It uses a temporary copy with a serial text installer menu and automated answers. The graphical boot test uses the original ISO.

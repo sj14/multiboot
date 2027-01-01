@@ -104,13 +104,24 @@ run_menu (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
   return result;
 }
 
+#if defined (GRUB_MACHINE_EFI) && defined (__x86_64__)
+extern grub_err_t mb_dvd (grub_command_t, int, char **);
+static grub_command_t dvd;
+#endif
+
 GRUB_MOD_INIT (mbconfig)
 {
+#if defined (GRUB_MACHINE_EFI) && defined (__x86_64__)
+  dvd = grub_register_command ("mbdvd", mb_dvd, "ISO", "Boot a virtual EFI DVD.");
+#endif
   command = grub_register_command ("mbconfig", run_menu, "CONFIG PARTUUID ISO [FILE ...]",
                                    "Run a Linux menu with the multiboot initramfs.");
 }
 
 GRUB_MOD_FINI (mbconfig)
 {
+#if defined (GRUB_MACHINE_EFI) && defined (__x86_64__)
+  grub_unregister_command (dvd);
+#endif
   grub_unregister_command (command);
 }

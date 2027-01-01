@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Expose the selected file's partition-relative sectors to GRUB's newc loader.
-#include <grub/file.h>
+#include "mbmap.h"
 #include <grub/misc.h>
 #include <grub/mm.h>
 #include <grub/partition.h>
@@ -8,16 +8,17 @@
 
 char *mb_map_path;
 
-struct sector_map
+struct text_map
 {
-  grub_uint64_t capacity, start, count, total;
+  struct sector_map sectors;
   char *text;
   grub_size_t used, allocated;
 };
 
 static grub_err_t
-emit_run (struct sector_map *map)
+emit_run (struct sector_map *run)
 {
+  struct text_map *map = (struct text_map *) run;
   // Two 64-bit decimal values, a space, newline and terminating NUL.
   if (map->allocated - map->used < 43)
     {
@@ -31,8 +32,8 @@ emit_run (struct sector_map *map)
       map->allocated = size;
     }
   map->used += grub_snprintf (map->text + map->used, map->allocated - map->used,
-                              "%llu %llu\n", (unsigned long long) map->start,
-                              (unsigned long long) map->count);
+                              "%llu %llu\n", (unsigned long long) run->start,
+                              (unsigned long long) run->count);
   return GRUB_ERR_NONE;
 }
 
@@ -47,7 +48,7 @@ collect (grub_disk_addr_t sector, unsigned offset, unsigned length,
     return grub_error (GRUB_ERR_BAD_FS, "invalid ISO extent");
   if (map->count && map->start + map->count != sector)
     {
-      if (emit_run (map))
+      if (map->emit (map))
         return grub_errno;
       map->count = 0;
     }
@@ -58,48 +59,48 @@ collect (grub_disk_addr_t sector, unsigned offset, unsigned length,
   return GRUB_ERR_NONE;
 }
 
-static char *
-get_map (grub_size_t *size)
+grub_err_t
+mb_collect (grub_file_t file, struct sector_map *map)
 {
-  struct sector_map map = { 0 };
-  grub_file_t file = grub_file_open (mb_map_path, GRUB_FILE_TYPE_PRINT_BLOCKLIST
-                                    | GRUB_FILE_TYPE_NO_DECOMPRESS);
-  if (!file)
-    return 0;
   grub_disk_t disk = file->device->disk;
   // Only the patched exFAT driver supports metadata-only reads.
   if (!disk || !disk->partition || grub_strcmp (file->fs->name, "exfat") ||
       !file->size || file->size % 2048 ||
       file->size / GRUB_DISK_SECTOR_SIZE > disk->partition->len)
-    {
-      grub_error (GRUB_ERR_BAD_FS, "cannot map ISO");
-      goto fail;
-    }
-  map.capacity = disk->partition->len;
+    return grub_error (GRUB_ERR_BAD_FS, "cannot map ISO");
+  map->capacity = disk->partition->len;
   file->read_hook = collect;
-  file->read_hook_data = &map;
+  file->read_hook_data = map;
   while (file->offset < file->size)
     if (grub_file_read (file, 0, 64 * 1024 * 1024) <= 0)
       {
         if (!grub_errno)
           grub_error (GRUB_ERR_BAD_FS, "short ISO cluster chain");
-        goto fail;
+        return grub_errno;
       }
-  if (map.total != file->size / GRUB_DISK_SECTOR_SIZE)
-    {
-      grub_error (GRUB_ERR_BAD_FS, "incomplete ISO map");
-      goto fail;
-    }
-  if (emit_run (&map))
-    goto fail;
+  if (map->total != file->size / GRUB_DISK_SECTOR_SIZE)
+    return grub_error (GRUB_ERR_BAD_FS, "incomplete ISO map");
+  return map->emit (map);
+}
+
+static char *
+get_map (grub_size_t *size)
+{
+  struct text_map map = { .sectors.emit = emit_run };
+  grub_file_t file = grub_file_open (mb_map_path, GRUB_FILE_TYPE_PRINT_BLOCKLIST
+                                    | GRUB_FILE_TYPE_NO_DECOMPRESS);
+  if (!file)
+    return 0;
+  grub_err_t err = mb_collect (file, &map.sectors);
   grub_file_close (file);
+  if (err)
+    {
+      grub_free (map.text);
+      return 0;
+    }
   *size = map.used;
   return map.text;
 
- fail:
-  grub_file_close (file);
-  grub_free (map.text);
-  return 0;
 }
 
 struct grub_procfs_entry mb_map = {

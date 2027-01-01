@@ -145,6 +145,14 @@ When trade-offs arise, use this order:
 
 Keep the GRUB sector map, Debian hooks and integration tests. Let the distribution initialize hardware. Reconsider the GRUB patch if maintaining it across upgrades becomes costly. Add a plugin framework only if concrete requirements justify it.
 
+## Virtual DVD (experimental)
+
+On x86-64 UEFI, `grub/linux.cfg` tries `mbdvd` for exFAT images with `/efi/boot/bootx64.efi` when neither Windows Setup nor a GRUB menu matched. The firmware must recognize the ISO's El Torito EFI partition. The loader must finish reading the DVD before `ExitBootServices()`.
+
+`grub/mbmap.c` walks the exFAT cluster chain once. Linux uses the text map; `grub/mbdvd.c` stores pairs of logical and partition-relative sector offsets. Each read translates 2048-byte DVD blocks into 512-byte sectors on the partition's EFI Block I/O handle and splits requests at extent boundaries. The DVD is read-only. The prototype requires 512-byte source blocks and at most 512-byte I/O alignment.
+
+Use `tests/live.sh` with an eligible ISO and check `guest.log` for `Multiboot: EFI DVD` followed by output from the ISO loader. Verify the desktop or installer in `screen.ppm`.
+
 ## Build and test
 
 The [CI workflow](.github/workflows/check.yml) selects jobs from the [changed paths](tests/ci_changes.py). Pushes compare the previous tip with the new one; pull requests compare against the merge base. Platform-specific installer changes run that platform's tests. Shared installer changes cover all three. README and license changes run the portable Linux VM and package checks because both files ship in the archive. Development notes alone skip builds. Tags, releases, unknown inputs and unavailable diffs select all checks.
