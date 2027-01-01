@@ -39,7 +39,7 @@ jobs:
       - name: Record checksums from an independent release build
         run: |
           nix build .#boot-assets
-          (cd result && sha256sum BOOTX64.EFI BOOTAA64.EFI mbr.bin core.img BIOS.TAR) > release-checksums
+          (cd result && sha256sum BOOTX64.EFI BOOTIA32.EFI BOOTAA64.EFI mbr.bin core.img BIOS.TAR) > release-checksums
       - uses: actions/upload-artifact@v7
         with:
           name: release-checksums
@@ -86,7 +86,7 @@ jobs:
         run: |
           nix build .#boot-assets
           mkdir reference
-          cp result/{BOOTX64.EFI,BOOTAA64.EFI,mbr.bin,core.img,BIOS.TAR,esp.gz} reference/
+          cp result/{BOOTX64.EFI,BOOTIA32.EFI,BOOTAA64.EFI,mbr.bin,core.img,BIOS.TAR,esp.gz} reference/
       - uses: actions/upload-artifact@v7
         if: *share-boot-files
         with:
