@@ -29,7 +29,7 @@ On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a singl
 
 Windows and macOS packages always combine GUI and CLI. On Linux, append `-cli` for a static executable without Shirei. The combined Linux builds use glibc even for CLI commands because Shirei uses purego to load shared libraries. The native x86-64 Nix package uses the Nix dynamic loader. `nix build .#release-installers` produces all seven download archives, including combined Linux executables that use the standard system glibc loaders. `nix build .#portable` produces just the static x86-64 Linux archive.
 
-Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. All installers embed x86 BIOS, x86-64 UEFI and ARM64 UEFI boot files. Copy `result-linux-arm64/bin/multiboot` to a glibc-based ARM64 Linux host. The `installer-linux-arm64-cli` build is static. CI runs both with `--version` under QEMU user emulation.
+Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. All installers embed x86 BIOS, x86-64 UEFI, IA32 UEFI and ARM64 UEFI boot files. Copy `result-linux-arm64/bin/multiboot` to a glibc-based ARM64 Linux host. The `installer-linux-arm64-cli` build is static. CI runs both with `--version` under QEMU user emulation.
 
 ```sh
 nix build .#installer-linux-arm64 -o result-linux-arm64
@@ -73,7 +73,7 @@ For an existing Multiboot drive, use `.\multiboot.exe update '\\.\PhysicalDriveN
 
 The installer checks the [device descriptor](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_descriptor), device GUID and geometry on the open physical disk. The built-in Windows PowerShell Storage module supplies boot and system flags and partition information. The installer checks the volume extents, [locks](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_lock_volume) and dismounts volumes identified by GUID, and holds the handles through the final flush. Close open files before retrying a failed lock.
 
-With Go installed, run `./tests/windows.ps1` from the repository root in elevated PowerShell for the read-only 64 MiB VHD probe. For the write test, first build `nix build .#boot-assets` on Linux and copy all six output files into `installer/internal/installer/boot/` in the Windows checkout. Then run `./tests/windows-install.ps1`. The `vhdtest` build tag enables a separate test entry point for a disposable 1 GiB file-backed disk. The production installer rejects virtual disks. CI checks the exFAT file after an update and boots the resulting image under SeaBIOS and OVMF.
+With Go installed, run `./tests/windows.ps1` from the repository root in elevated PowerShell for the read-only 64 MiB VHD probe. For the write test, first build `nix build .#boot-assets` on Linux and copy all output files into `installer/internal/installer/boot/` in the Windows checkout. Then run `./tests/windows-install.ps1`. The `vhdtest` build tag enables a separate test entry point for a disposable 1 GiB file-backed disk. The production installer rejects virtual disks. CI checks the exFAT file after an update and boots the resulting image under SeaBIOS and OVMF.
 
 ### macOS installer
 
@@ -95,7 +95,7 @@ Alternatively, replace `/dev/diskN` with the whole USB drive and use `sudo /Libr
 
 The installer excludes the root APFS container and its physical stores. It checks the I/O Registry entry ID across confirmation, `diskutil unmountDisk` and exclusive access to `/dev/rdiskN`. It never forces an unmount. If a volume is busy, close open files and retry. It saves partition boundaries before opening the raw device because macOS can detach the partition driver while writing. Keep the drive connected until the installer finishes and macOS has remounted `MBDATA`.
 
-For integration tests, copy all six files from `nix build .#boot-assets` into `installer/internal/installer/boot/` on the Mac. With Go installed, run `./tests/macos-install.sh` from the repository root. The `imagetest` build tag restricts the additional test entry point to a 1 GiB image attached with `hdiutil`. CI tests a busy volume and checks a file on exFAT after updating, then boots the disk with SeaBIOS and OVMF on Linux.
+For integration tests, copy all files from `nix build .#boot-assets` into `installer/internal/installer/boot/` on the Mac. With Go installed, run `./tests/macos-install.sh` from the repository root. The `imagetest` build tag restricts the additional test entry point to a 1 GiB image attached with `hdiutil`. CI tests a busy volume and checks a file on exFAT after updating, then boots the disk with SeaBIOS and OVMF on Linux.
 
 ### Graphical installer
 
@@ -161,9 +161,11 @@ Only `linux-install` restores the GitHub Actions Nix cache. Its key is the Nix s
 
 The [exFAT patch](grub/extents.patch) lets GRUB report data runs through its read hook without reading the ISO payload. Only the patched exFAT driver supports this use of a null buffer. Review both contiguous and FAT-chain reads when updating GRUB. [mbmap.c](grub/mbmap.c) exposes `(proc)/multiboot.map` while the assisted menu runs. Each line contains a partition-relative start sector and sector count in 512-byte units. GRUB's `newc` loader passes the map to Linux at boot, so it is absent from the static CPIO archive.
 
-Both UEFI builds use the same GRUB patches, Linux menu and initramfs sources. For `BOOTAA64.EFI`, Nix cross-compiles GRUB's target modules and static Linux helpers on x86-64. The GRUB host utilities and CPIO packaging run on the build host. Build the ARM64 components separately with `nix build .#armGrub` or `nix build .#armInitrds`. The QEMU tests also need the pinned ARM64 kernel, BusyBox and AAVMF from the Nix cache or an ARM64 builder.
+All UEFI builds use the same GRUB patches, Linux menu and initramfs sources. `BOOTIA32.EFI` combines i386-efi GRUB (`nix build .#ia32Grub`) with the same amd64 helpers as `BOOTX64.EFI`. Set `FIRMWARE=ia32` to run `tests/boot.sh` with QEMU's bundled IA32 firmware on a 64-bit x86 CPU.
 
-`tests/check.py` boots a minimal ARM64 Linux ISO twice. Native boot must reach BusyBox. Assisted boot uses a test initramfs that loads `dm-mod` and supplies the partition UUID link and initramfs-tools hook point. The guest checks that the data partition and mapping are read-only and hashes the entire mapped device. The host compares the digest with the original ISO.
+For `BOOTAA64.EFI`, Nix cross-compiles GRUB's target modules and static Linux helpers on x86-64. The GRUB host utilities and CPIO packaging run on the build host. Build the ARM64 components separately with `nix build .#armGrub` or `nix build .#armInitrds`. The QEMU tests also need the pinned ARM64 kernel, BusyBox and AAVMF from the Nix cache or an ARM64 builder.
+
+`tests/check.py` boots minimal Linux ISOs twice each on IA32 UEFI (amd64 kernel) and ARM64 UEFI. Native boot must reach BusyBox. Assisted boot uses a test initramfs that loads `dm-mod` and supplies the partition UUID link and initramfs-tools hook point. The amd64 guest checks that Linux reports 32-bit EFI firmware. Each guest checks that the data partition and mapping are read-only and hashes the entire mapped device. The host compares the digest with the original ISO.
 
 The synthetic tests use KVM for x86 and QEMU software emulation for ARM64. For each firmware (SeaBIOS, OVMF and AAVMF), `tests/check.py` boots the first ISO from removable xHCI USB storage through menu selection. The remaining menu and sector-map cases attach the same disk layout via VirtIO. This keeps OVMF USB enumeration failures isolated to the USB test. Live boots still use USB. On failure, CI saves serial and QEMU output in `grub-boot-log`. Set `BOOT_LOG` to an absolute file path to collect the same output locally.
 

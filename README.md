@@ -15,7 +15,7 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 | Installer platforms | [Linux and macOS](DEVELOPMENT.md#go-installer) (x86-64 and ARM64), [Windows](DEVELOPMENT.md#windows-installer-experimental) (x86-64, experimental) | [Windows and Linux](https://www.ventoy.net/en/doc_start.html) |
 | Installer interfaces | Combined GUI and CLI; static CLI also available on Linux | GUI and CLI |
 | Bootable files | Linux ISOs and experimental Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
-| Architectures | x86-64 UEFI (Linux and Windows 11 Setup); ARM64 UEFI (experimental, assisted and native Linux boot) | x86-64, IA32, ARM64 and MIPS64EL UEFI |
+| Architectures | x86-64 UEFI (Linux and Windows 11 Setup); IA32 UEFI on x86-64 CPUs and ARM64 UEFI (experimental, assisted and native Linux boot) | x86-64, IA32, ARM64 and MIPS64EL UEFI |
 | Legacy BIOS | Linux only | Supported |
 | Secure Boot | Unsupported | [IA32 and x86-64 UEFI](https://www.ventoy.net/en/doc_secure.html) |
 | Partition layout | GPT with exFAT data partition | MBR or GPT with exFAT by default and other filesystem options |
@@ -29,7 +29,7 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 
 ## Prepare a drive
 
-Choose a [release download](https://github.com/sj14/multiboot/releases) for the computer preparing the drive. All installers include the same three boot loaders. For example, an x86-64 PC can prepare a drive for an ARM64 UEFI machine.
+Choose a [release download](https://github.com/sj14/multiboot/releases) for the computer preparing the drive. All installers include the same four boot loaders. For example, an x86-64 PC can prepare a drive for an ARM64 UEFI machine.
 
 | Host | GUI and CLI in one executable | Static CLI only |
 | --- | --- | --- |
@@ -76,6 +76,8 @@ Continue with **Boot an ISO**.
 
 ## Boot an ISO
 
+**IA32 UEFI (experimental):** On devices with 32-bit UEFI and a 64-bit x86 CPU, choose an amd64 Linux ISO whose kernel supports EFI mixed mode (`CONFIG_EFI_MIXED=y`). Both assisted and native boot are available. CPUs limited to 32 bits and Windows Setup on IA32 UEFI are unsupported.
+
 **ARM64:** Choose an ARM64 Linux ISO on a generic ARM64 UEFI machine. The menu lists images for all architectures. A Mac with Apple Silicon can prepare the drive, but booting it on Apple Silicon is unsupported.
 
 1. Verify the ISO against its publisher's checksums or signatures. Selecting an image runs code from it with full access to the machine.
@@ -94,7 +96,7 @@ The tested German Windows 11 image reached Setup, and DISM read the edition list
 
 **Older ext4 drives:** The updater refuses these drives. To migrate, back up all files and verify the backup before performing a fresh installation. Restore your files afterwards.
 
-Updating the boot loaders adds ARM64 UEFI support and preserves your ISOs and the existing filesystem. Keep the drive connected and the computer powered on until the update finishes. An interrupted update can leave the drive unbootable.
+Updating the boot loaders adds missing IA32 and ARM64 UEFI files and preserves your ISOs and the existing filesystem. Keep the drive connected and the computer powered on until the update finishes. An interrupted update can leave the drive unbootable.
 
 Download, verify and extract the new release [as above](#prepare-a-drive). Back up the drive, disable automount and unmount all its partitions. From the extracted directory, identify the USB disk:
 

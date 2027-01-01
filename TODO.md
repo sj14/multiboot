@@ -62,5 +62,5 @@ we can estimate it reliably.
 | Initial installation that preserves existing data | Weeks to months | Safe partition resizing, recovery and data-loss testing |
 | MBR partition layout | 1–3 weeks | Installer, updater and BIOS compatibility tests |
 | General-purpose plugin system | Weeks to months | Interface design, compatibility and maintenance |
-| IA32 UEFI support | 1–3 weeks | Bootloader builds and compatible test systems |
+| Validate IA32 UEFI on physical x86-64 tablets | Requires hardware | Test distribution ISOs and installed-system boot |
 | MIPS64EL UEFI support | Several weeks | Toolchain, firmware and hardware availability |
