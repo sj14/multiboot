@@ -51,17 +51,17 @@
         installPhase = "install -Dm755 read-init $out/bin/read-init";
       };
       armInitrds = import ./initrd { inherit pkgs; static = cross.pkgsStatic; };
-      efiModules = "part_gpt fat exfat iso9660 loopback normal regexp linux configfile mbconfig udf";
+      efiModules = "part_gpt fat exfat iso9660 loopback normal regexp linux configfile mbconfig udf squash4";
       efiFiles = archive: ''
         boot/grub/grub.cfg=${./grub.cfg} linux.cfg=${./grub/linux.cfg} \
-        debian.cfg=${./grub/debian.cfg} multiboot.cpio=${archive}/multiboot.cpio'';
+        modules.cfg=${./grub/modules.cfg} multiboot.cpio=${archive}/multiboot.cpio'';
       efi = pkgs.runCommand "multiboot-efi" { nativeBuildInputs = [ grub ]; } ''
         mkdir -p $out
         export SOURCE_DATE_EPOCH=1700000000
         grub-mkstandalone -O x86_64-efi --locales= --fonts=unicode --themes= \
-          --modules='${efiModules} serial squash4 mbwindows' \
+          --modules='${efiModules} serial mbwindows' \
           -o $out/BOOTX64.EFI ${efiFiles initrds} \
-          dvd.cfg=${./grub/dvd.cfg} dvd.cpio=${initrds}/dvd.cpio \
+          dvd.cpio=${initrds}/dvd.cpio \
           windows.cfg=${./grub/windows.cfg} \
           wimboot.efi=${pkgs.wimboot}/share/wimboot/wimboot.x86_64.efi \
           mbsetup.exe=${windows}/mbsetup.exe winpeshl.ini=${windows}/winpeshl.ini

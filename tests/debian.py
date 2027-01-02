@@ -37,7 +37,7 @@ def boot(install, log):
                         raise FirmwareLoadError('OVMF could not load USB drive')
                     if b'Multiboot test: installer mounted ISO' in recent:
                         mounted = True
-                    errors = (b'!! ERROR:', b'Multiboot: Failed to', b"Prompt: '?'", b'[Press enter to continue]')
+                    errors = (b'!! ERROR:', b'Reboot and try another boot method', b"Prompt: '?'", b'[Press enter to continue]')
                     if any(error in recent for error in errors):
                         raise RuntimeError(f'Installer failed: {recent[-600:]!r}')
                     if install and not entered and b'Return to firmware' in recent:

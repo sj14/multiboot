@@ -4,8 +4,22 @@ export PATH=/multiboot/bin:/usr/bin:/usr/sbin:/bin:/sbin
 bb=/multiboot/bin/busybox
 
 map_iso() {
-    read -r part rest < /multiboot/args
-    expected=$(echo "${part#mb.part=}" | tr A-F a-f)
+    if [ -f /multiboot/args ]; then
+        read -r cmdline < /multiboot/args || return 1
+    else
+        read -r cmdline < /proc/cmdline || return 1
+    fi
+    part=
+    set -f
+    for arg in $cmdline; do
+        case $arg in
+            mb.part=*) part=${arg#mb.part=} ;;
+            mb.debug) set -x ;;
+        esac
+    done
+    set +f
+    case $part in ''|*[!0-9a-fA-F-]*) return 1 ;; esac
+    expected=$(echo "$part" | tr A-F a-f)
     for driver in xhci_pci ehci_pci ohci_pci uhci_hcd usb_storage uas sd_mod virtio_blk nvme dm_mod; do
         modprobe -q "$driver" || :
     done
@@ -21,7 +35,7 @@ map_iso() {
         fi
     fi
     if [ -f /multiboot/md.udeb ] || [ -d /lib/debian-installer ]; then
-        (set -e; . /multiboot/debian.sh) || return 1
+        /multiboot/bin/sh -e /multiboot/debian.sh || return 1
     fi
     for attempt in $("$bb" seq 1 30); do
         for partition in /sys/class/block/*/partition; do
@@ -79,7 +93,7 @@ recover_init() {
 }
 
 fail() {
-    echo "Multiboot: $1. Reboot and try Assisted or Native."
+    echo "Multiboot: $1. Reboot and try another boot method."
     while :; do sleep 60; done
 }
 
@@ -88,10 +102,16 @@ mkdir -p /proc /sys /dev /run
 "$bb" mount -t sysfs sysfs /sys || fail 'cannot mount sysfs'
 "$bb" mount -t devtmpfs devtmpfs /dev || fail 'cannot mount devtmpfs'
 echo "Multiboot: early init PID $$"
-map_iso || fail 'early mapping failed'
-recover_init || fail 'cannot recover /init'
-echo 'Multiboot: restoring /init'
-"$bb" mv -f /init.original /init || fail 'cannot restore /init'
+if [ -f /multiboot/args ]; then
+    map_iso || fail 'early mapping failed'
+    recover_init || fail 'cannot recover /init'
+    echo 'Multiboot: restoring /init'
+    "$bb" mv -f /init.original /init || fail 'cannot restore /init'
+else
+    # Assisted starts us via rdinit and leaves the original /init intact.
+    map_iso 2>/run/multiboot.log || fail 'early mapping failed'
+    set +x
+fi
 "$bb" umount /dev
 "$bb" umount /sys
 "$bb" umount /proc

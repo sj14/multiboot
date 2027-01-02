@@ -57,8 +57,8 @@ def boot_once(expected, marker, native, usb):
                     if not chunk:
                         break
                     log += chunk
-                    if b'Reboot and try Assisted or Native' in log:
-                        raise RuntimeError(f'DVD init failed: {log[-1500:]}')
+                    if b'Reboot and try another boot method' in log:
+                        raise RuntimeError(f'Early init failed: {log[-1500:]}')
                     if b'Scan complete' not in log:
                         # Wait for the complete OVMF line, including device and status.
                         failure = usb_failure.search(log)
@@ -116,13 +116,12 @@ def linux(firmware, assisted, *, dvd=False, overlay=False):
         if arch == 'AMD64':
             modules.extend(['scsi/scsi_common', 'scsi/scsi_mod', 'scsi/sd_mod',
                             'usb/storage/usb-storage', 'usb/host/xhci-hcd', 'usb/host/xhci-pci'])
-        if dvd:
-            if (drivers.parent / 'fs/isofs/isofs.ko.xz').exists():
-                modules.extend(['cdrom/cdrom', '../fs/isofs/isofs'])
-            Path('bin').mkdir()
-            Path('bin/modprobe').write_text('#!/sh\n[ "$2" != xhci_pci ] || . /modules.sh\n')
-            Path('bin/modprobe').chmod(0o755)
-            files.extend(['bin', 'bin/modprobe'])
+        if dvd and (drivers.parent / 'fs/isofs/isofs.ko.xz').exists():
+            modules.extend(['cdrom/cdrom', '../fs/isofs/isofs'])
+        Path('bin').mkdir()
+        Path('bin/modprobe').write_text('#!/sh\n[ "$2" != xhci_pci ] || . /modules.sh\n')
+        Path('bin/modprobe').chmod(0o755)
+        files.extend(['bin', 'bin/modprobe', 'busybox', 'modules.sh'])
         with open('modules.sh', 'w') as script:
             for name in modules:
                 target = Path(name).name + '.ko'
@@ -130,11 +129,6 @@ def linux(firmware, assisted, *, dvd=False, overlay=False):
                     Path(target).write_bytes(module.read())
                 files.append(target)
                 script.write(f'/busybox insmod /{target}\n')
-        for directory in ('dev', 'proc', 'sys', 'scripts', 'scripts/init-top'):
-            Path(directory).mkdir()
-            files.append(directory)
-        Path('scripts/init-top/ORDER').touch()
-        files.extend(['busybox', 'modules.sh', 'scripts/init-top/ORDER'])
     else:
         Path('init').write_text(f'#!/sh\necho "{marker}"\nexec /sh\n')
     Path('init').chmod(0o755)

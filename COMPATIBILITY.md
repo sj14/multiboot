@@ -28,6 +28,7 @@ The table records UEFI tests. With the method menu, selecting **Assisted** on De
 | Ubuntu 24.04.5 LTS Live Server amd64 | Installer language selection | Assisted, `/boot/grub/grub.cfg` |
 | Debian Live 13.8.0 Standard amd64 | Live shell | Assisted, `/boot/grub/grub.cfg` |
 | Debian 13.8.0 Netinst amd64 | Network hardware detection | Assisted, graphical installer |
+| Alpine Standard 3.25.1 x86_64 | Login | Assisted, Device Mapper from modloop |
 | FreeBSD 15.2 RELEASE amd64 bootonly | Installer welcome screen with contiguous and fragmented (two extents) ISO | Main menu, automatic EFI DVD and GEOM adapter |
 | Arch Linux 2026.12.01 x86_64 | Live root shell | Native, `/boot/grub/loopback.cfg` |
 | LiberNT clang amd64 release 840e8cd5638 | Desktop with contiguous and fragmented (six extents) ISO | Virtual EFI DVD, x86-64 |
@@ -97,24 +98,24 @@ After ISO selection, GRUB starts the first available method after three seconds.
 
 ## Assisted boot
 
-The ISO's menu chooses the kernel, initrd files and boot parameters. GRUB resolves built-in commands before script functions, so the [mbconfig module](grub/mbconfig.c) temporarily registers higher-priority `linux` and `initrd` commands while the menu runs. It delegates to the original commands, adding `rdinit=/multiboot/init`, the data partition UUID, the ISO path, `live-media=/dev/mapper/multiboot` and one CPIO archive after the original initrds. It removes the temporary commands on return.
+The ISO's menu chooses the kernel, initrd files and boot parameters. GRUB resolves built-in commands before script functions, so the [mbconfig module](grub/mbconfig.c) temporarily registers higher-priority `linux` and `initrd` commands while the menu runs. It delegates to the original commands, adding `rdinit=/multiboot/init`, the data partition UUID, the ISO path and one CPIO archive after the original initrds. It removes the temporary commands on return.
 
-The [bootstrap process](initrd/init.c) runs the original `/init` as PID 1. On Debian Netinst it registers an installer startup script. On initramfs-tools images with `/scripts/init-top/ORDER` it adds a step to `init-premount`. Both run [setup](initrd/setup.sh) synchronously after device discovery starts and before the search for installation media. Other initramfs layouts use a background worker, so their media search can still race setup.
+Assisted and EFI DVD use the same [early init](initrd/early-init). It loads storage drivers, probes partitions by GPT UUID and maps the ISO before the distribution starts device discovery. Assisted leaves the original `/init` intact and executes it directly. Only DVD needs to recover `/init` from the ISO. Both pass `LIVE_MEDIA=/dev/mapper/multiboot` to live-boot and install a udev rule for the already active mapping.
 
 When the ISO loads its initrd, [GRUB](grub/mbmap.c) walks the exFAT allocation metadata and combines adjacent runs. It adds the resulting sector map as `/multiboot/map` in the initramfs. An exFAT volume marked dirty, a file with uninitialized data, or a map exceeding the 4 MiB buffer prevents assisted boot. The map is valid only while the file stays in place. Eject the drive cleanly after copying and leave it connected throughout boot.
 
 Setup waits up to 30 seconds for the selected partition by PARTUUID. The [mapping script](initrd/mapper.sh) checks sector ranges against the partition size, makes the partition read-only with `blockdev` and activates a read-only linear mapping with `dmsetup`. It verifies device identity, size and read-only state at `/dev/mapper/multiboot`. If verification fails it requests removal of the new mapping.
 
-For Debian Netinst, GRUB adds the ISO's own `md-modules` installer package to the initramfs. The [Debian script](initrd/debian.sh) loads the matching `dm-mod` module and registers a temporary udev rule identifying the mapping as optical media. Debian's `cdrom-detect` then mounts the ISO at `/cdrom` and configures the offline package source. This depends on the Debian `linux-signed-amd64` or `linux-signed-arm64` package path, XZ compression and udev support in the tested installer.
+For Debian Netinst, GRUB adds the ISO's own `md-modules` installer package to the initramfs. The [Debian script](initrd/debian.sh) loads the matching `dm-mod` module and registers a temporary udev rule identifying the mapping as optical media. Debian's `cdrom-detect` then mounts the ISO at `/cdrom` and configures the offline package source. This requires a unique matching package under `/pool/main/l/linux*`, XZ compression and udev support.
 
 ## Diagnosing assisted boot
 
-The worker prints progress and the failed step to the console. In an early shell, run `cat /run/multiboot.log` to see the commands' error messages. The log lives in RAM and may disappear when the installer switches roots. For a shell trace, edit the ISO's GRUB entry with **e**, add `mb.debug` to the `linux` line before `---`, and boot with **Ctrl+X**. Native boot skips the worker.
+The early init prints progress to the console. If mapping fails, reboot and try Native. For a shell trace, edit the ISO's GRUB entry with **e**, add `mb.debug` to the `linux` line before `---`, and boot with **Ctrl+X**. Assisted writes diagnostics to `/run/multiboot.log` in the initramfs. The distribution may replace `/run` during startup.
 
 ## Limits
 
 - Assisted mode targets GRUB menus using `linux` and `initrd`. Other loaders, an existing `rdinit=`, unusual paths or missing initrd tools can prevent a boot. Native mode depends on the ISO's own support.
-- Assisted boot requires device discovery via `/dev/disk/by-partuuid` and kernel Device Mapper support. Multiboot supplies its own shell, `blkid`, `blockdev` and `dmsetup`. The ISO still provides `modprobe` when needed, and Debian Netinst provides `ar` and `udevadm`. If Device Mapper is unavailable, try Native with **n**.
+- Both mapped methods require early access to storage drivers and kernel Device Mapper support. Multiboot supplies its own shell, `blkid`, `blockdev` and `dmsetup`. The ISO still provides `modprobe` when needed, and Debian Netinst provides `ar`. If Device Mapper is unavailable, try Native with **n**.
 - Verify the ISO before copying. Use cleanly unmounted media, avoid duplicate partition UUIDs and keep the drive connected and read-only during assisted boot.
 - Both tested Ubuntu Server menus emit a `grub_platform` command error from the ISO's own configuration. Both reached the installer language selection on exFAT.
 

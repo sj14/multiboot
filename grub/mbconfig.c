@@ -19,7 +19,6 @@ static grub_err_t
 load_linux (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 {
   static char rdinit[] = "rdinit=/multiboot/init";
-  static char media[] = "live-media=/dev/mapper/multiboot";
   char **args;
   grub_err_t result;
   int i;
@@ -31,16 +30,15 @@ load_linux (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
       return grub_error (GRUB_ERR_BAD_ARGUMENT, "Existing rdinit: use native mode");
 
   // Put our parameters before any delimiter such as -- or ---.
-  args = grub_calloc ((grub_size_t) argc + 5, sizeof (*args));
+  args = grub_calloc ((grub_size_t) argc + 4, sizeof (*args));
   if (!args)
     return grub_errno;
   args[0] = argv[0];
   args[1] = rdinit;
   args[2] = partition;
   args[3] = image;
-  args[4] = media;
-  grub_memcpy (args + 5, argv + 1, (argc - 1) * sizeof (*args));
-  result = linux_cmd->func (linux_cmd, argc + 4, args);
+  grub_memcpy (args + 4, argv + 1, (argc - 1) * sizeof (*args));
+  result = linux_cmd->func (linux_cmd, argc + 3, args);
   grub_free (args);
   return result;
 }

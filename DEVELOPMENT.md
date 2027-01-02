@@ -165,7 +165,7 @@ Run `nix develop -c python3 -Wignore::SyntaxWarning tests/freebsd.py /absolute/p
 
 ### Linux via EFI DVD
 
-After ISO selection, `grub/linux.cfg` opens a three-second method menu. `grub/dvd.cfg` sets `mb_identify=yes` and calls `mbdvd` with `--overlay=combined`. Assisted and Native are independent choices because GRUB cannot retry after the kernel takes over.
+After ISO selection, `grub/linux.cfg` opens a three-second method menu. `grub/modules.cfg` finds optional drivers for both mapped methods. For DVD it sets `mb_identify=yes` and calls `mbdvd` with `--overlay=combined`. Assisted and Native are independent choices because GRUB cannot retry after the kernel takes over.
 
 GRUB supplies `multiboot.cpio`, `dvd.cpio`, the extent table, partition UUID and ISO path. The virtual DVD redirects matching primary ISO 9660 records to the original archive plus the supplement. Joliet, UDF and separate El Torito FAT copies remain unchanged. The ISO loader controls the boot menu and kernel command line.
 
@@ -175,7 +175,7 @@ Each matching directory entry gets a separate virtual range, including aliases i
 
 In directories without a recognized initramfs, the scanner groups two to eight files of 4–512 MiB. It looks for the x86 boot signature and `HdrS` alongside exactly one supported archive, regardless of either filename. It probes at most 32 additional first sectors (64 KiB) per ISO within the existing scan budget. This is a heuristic: an unrelated compressed file can match, and archives in separate directories can be missed.
 
-GRUB looks for a unique `dm-mod.ko` or `dm-mod.ko.xz` in `/lib/modules`, `/usr/lib/modules` or a `/boot/modloop-*` module image, or an amd64 `md-modules` udeb in the Linux package pool. Multiple sources disable supplementation. GRUB supplies the candidate before boot; PID 1 first tries the guest's own drivers and loads the supplement only if the kernel lacks Device Mapper. The udeb extractor uses the running kernel release. Debian Installer still needs its media rule. The modloop and udeb cases were verified in QEMU; loose module trees and XZ-compressed loose modules remain unverified.
+GRUB looks for a unique `dm-mod.ko` or `dm-mod.ko.xz` in `/lib/modules`, `/usr/lib/modules` or a `/boot/modloop-*` module image, or an architecture-matched `md-modules` udeb in the Linux package pool. Multiple sources disable supplementation. GRUB supplies the candidate before boot; PID 1 first tries the guest's own drivers and loads the supplement only if the kernel lacks Device Mapper. The udeb extractor uses the running kernel release. Debian Installer still needs its media rule. The modloop and udeb cases were verified in QEMU; loose module trees and XZ-compressed loose modules remain unverified.
 
 `--overlay=combined` requires `mb_identify=yes`. It installs the LoadFile2 observer even when the automatic scan finds overlays. A successful scan with no matches leaves just LoadFile2 active. Invalid layouts and scan errors still abort before DVD registration.
 
@@ -221,7 +221,7 @@ All UEFI builds use the same GRUB patches, Linux menu and initramfs sources. `BO
 
 For `BOOTAA64.EFI`, Nix cross-compiles GRUB's target modules and static Linux helpers on x86-64. The GRUB host utilities and CPIO packaging run on the build host. Build the ARM64 components separately with `nix build .#armGrub` or `nix build .#armInitrds`. The QEMU tests also need the pinned ARM64 kernel, BusyBox and AAVMF from the Nix cache or an ARM64 builder.
 
-`tests/check.py` boots minimal Linux ISOs twice each on IA32 UEFI (amd64 kernel) and ARM64 UEFI. Native boot must reach BusyBox. Assisted boot uses a test initramfs that loads `dm-mod` and supplies the partition UUID link and initramfs-tools hook point. The amd64 guest checks that Linux reports 32-bit EFI firmware. Each guest checks that the data partition and mapping are read-only and hashes the entire mapped device. The host compares the digest with the original ISO.
+`tests/check.py` boots minimal Linux ISOs twice each on IA32 UEFI (amd64 kernel) and ARM64 UEFI. Native boot must reach BusyBox. The test initramfs supplies a minimal `modprobe` for storage and Device Mapper. Its `/init` expects the mapping to exist without udev or distribution startup hooks. The amd64 guest checks that Linux reports 32-bit EFI firmware. Each guest checks that the data partition and mapping are read-only and hashes the entire mapped device. The host compares the digest with the original ISO.
 
 The synthetic tests use KVM for x86 and QEMU software emulation for ARM64. For each firmware (SeaBIOS, OVMF and AAVMF), `tests/check.py` boots the first ISO from removable xHCI USB storage through menu selection. The remaining menu and sector-map cases attach the same disk layout via VirtIO. This keeps OVMF USB enumeration failures isolated to the USB test. Live boots still use USB. On failure, CI saves serial and QEMU output in `grub-boot-log`. Set `BOOT_LOG` to an absolute file path to collect the same output locally.
 
