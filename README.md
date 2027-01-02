@@ -89,7 +89,7 @@ GRUB starts the application directly without additional arguments. Applications 
 **ARM64:** Choose an ARM64 Linux ISO on a generic ARM64 UEFI machine. The menu lists images for all architectures. A Mac with Apple Silicon can prepare the drive, but booting it on Apple Silicon is unsupported.
 
 1. Verify the ISO against its publisher's checksums or signatures. Selecting an image runs code from it with full access to the machine.
-2. Copy the file anywhere under `MBDATA/isos/`, for example `MBDATA/isos/Linux/Ubuntu/ubuntu.iso`. The boot menu shows the full path. The `.iso` extension is case-insensitive, so `ubuntu.iso`, `ubuntu.ISO` and `ubuntu.Iso` all work. Use only ASCII letters, digits, dots, underscores, `+` and `-` in folder and file names. Eject safely.
+2. Copy the file anywhere under `MBDATA/isos/`, for example `MBDATA/isos/Linux/Ubuntu/Ubuntu LTS.iso`. The boot menu shows the full path. The `.iso` extension is case-insensitive, so `ubuntu.iso`, `ubuntu.ISO` and `ubuntu.Iso` all work. Use only ASCII letters, digits, spaces, dots, underscores, `+` and `-` in folder and file names. Eject safely.
 3. On a machine with Secure Boot disabled, select the USB drive in the firmware boot menu. Choose the ISO. For Linux, press Enter to use the recommended boot method or select another method. Choose an entry in the ISO menu.
 
 GRUB scans the directory on each boot. EFI DVD and Assisted boot make the USB data partition read-only for the session. Keep the drive connected. See [boot methods and limitations](COMPATIBILITY.md) if an image fails to start.

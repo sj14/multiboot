@@ -11,7 +11,7 @@ import hashlib
 import lzma
 
 scripts = Path(__file__).resolve().parent
-nested_iso = 'Linux/Ubuntu/LTS/second.iso'
+nested_iso = 'Linux/Ubuntu LTS/Live/second image.iso'
 images = ('first.iso', nested_iso, 'unknown.iso', 'windows.Iso')
 empty_menu = 'No ISOs found. Copy .iso files to MBDATA/isos/'
 usb_failure = re.compile(rb'BdsDxe: failed to load [^\r\n]*(?:QEMU USB|USB\()[^\r\n]*[\r\n]')

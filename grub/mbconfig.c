@@ -9,7 +9,7 @@
 GRUB_MOD_LICENSE ("GPLv3+");
 
 static grub_command_t command, linux_cmd, initrd_cmd;
-static char *partition, *image;
+static char *partition;
 extern char *mb_map_path;
 extern struct grub_procfs_entry mb_map;
 static int extra_count;
@@ -30,15 +30,14 @@ load_linux (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
       return grub_error (GRUB_ERR_BAD_ARGUMENT, "Existing rdinit: use native mode");
 
   // Put our parameters before any delimiter such as -- or ---.
-  args = grub_calloc ((grub_size_t) argc + 4, sizeof (*args));
+  args = grub_calloc ((grub_size_t) argc + 3, sizeof (*args));
   if (!args)
     return grub_errno;
   args[0] = argv[0];
   args[1] = rdinit;
   args[2] = partition;
-  args[3] = image;
-  grub_memcpy (args + 4, argv + 1, (argc - 1) * sizeof (*args));
-  result = linux_cmd->func (linux_cmd, argc + 3, args);
+  grub_memcpy (args + 3, argv + 1, (argc - 1) * sizeof (*args));
+  result = linux_cmd->func (linux_cmd, argc + 2, args);
   grub_free (args);
   return result;
 }
@@ -76,9 +75,8 @@ run_menu (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
     return grub_error (GRUB_ERR_BAD_ARGUMENT, "Load the linux module first");
 
   partition = grub_xasprintf ("mb.part=%s", argv[1]);
-  image = grub_xasprintf ("mb.iso=%s", argv[2]);
   mb_map_path = grub_xasprintf ("(%s)%s", grub_env_get ("data"), argv[2]);
-  if (partition && image && mb_map_path)
+  if (partition && mb_map_path)
     kernel_hook = grub_register_command_p1 ("linux", load_linux, 0, 0);
   if (kernel_hook)
     initrd_hook = grub_register_command_p1 ("initrd", load_initrd, 0, 0);
@@ -96,9 +94,8 @@ run_menu (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
   if (kernel_hook)
     grub_unregister_command (kernel_hook);
   grub_free (partition);
-  grub_free (image);
   grub_free (mb_map_path);
-  partition = image = mb_map_path = 0;
+  partition = mb_map_path = 0;
   return result;
 }
 
@@ -110,7 +107,7 @@ static grub_command_t dvd;
 GRUB_MOD_INIT (mbconfig)
 {
 #if defined (GRUB_MACHINE_EFI) && defined (__x86_64__)
-  dvd = grub_register_command ("mbdvd", mb_dvd, "ISO [PARTUUID PATH [UDEB]]", "Boot a virtual EFI DVD.");
+  dvd = grub_register_command ("mbdvd", mb_dvd, "ISO [PARTUUID [UDEB]]", "Boot a virtual EFI DVD.");
 #endif
   command = grub_register_command ("mbconfig", run_menu, "CONFIG PARTUUID ISO [FILE ...]",
                                    "Run a Linux menu with the multiboot initramfs.");

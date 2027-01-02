@@ -92,9 +92,9 @@ prepare_initrd (int argc, char **argv)
   char *files[] = {
     "(memdisk)/multiboot.cpio", "(memdisk)/dvd.cpio",
     "newc:multiboot/map:(proc)/dvd.map", "newc:multiboot/args:(proc)/dvd.args",
-    argc == 4 ? argv[3] : 0
+    argc == 3 ? argv[2] : 0
   };
-  arguments = grub_xasprintf ("mb.part=%s mb.iso=%s\n", argv[1], argv[2]);
+  arguments = grub_xasprintf ("mb.part=%s\n", argv[1]);
   // Reserve a second line only for the dynamic PID 1 experiment.
   int identify = grub_env_get ("mb_identify") != NULL;
   if (arguments && identify)
@@ -107,7 +107,7 @@ prepare_initrd (int argc, char **argv)
     return grub_errno;
   grub_procfs_register (args.name, &args);
   grub_procfs_register (map.name, &map);
-  grub_err_t err = grub_initrd_init (argc == 4 ? 5 : 4, files, &ctx);
+  grub_err_t err = grub_initrd_init (argc == 3 ? 5 : 4, files, &ctx);
   if (!err)
     {
       length = grub_get_initrd_size (&ctx);
@@ -813,7 +813,7 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
   (void) cmd;
   const char *target = NULL;
   int freebsd = argc == 3 && !grub_strcmp (argv[2], "--freebsd");
-  if (argc >= 4 && !grub_strncmp (argv[argc - 1], "--overlay=", 10))
+  if (argc >= 3 && !grub_strncmp (argv[argc - 1], "--overlay=", 10))
     target = argv[--argc] + 10;
   // The removable loader may exist only inside the El Torito boot image.
   if (argc == 2 && !grub_strcmp (argv[1], "--probe"))
@@ -829,7 +829,7 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
       grub_file_close (iso);
       return found ? GRUB_ERR_NONE : GRUB_ERR_TEST_FAILURE;
     }
-  if ((argc != 1 && argc != 3 && argc != 4) || device)
+  if (argc < 1 || argc > 3 || device)
     return grub_error (GRUB_ERR_BAD_ARGUMENT, "Expected one ISO and no active DVD");
   grub_file_t file = grub_file_open (argv[0], GRUB_FILE_TYPE_PRINT_BLOCKLIST
                                     | GRUB_FILE_TYPE_NO_DECOMPRESS);
