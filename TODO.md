@@ -16,7 +16,6 @@ Some items overlap, so adding the estimates would overstate the work.
 | Show image sizes | 1–3 hours |
 | Show the Multiboot version in the boot menu | 1–2 hours |
 | Open firmware settings on supported UEFI systems | < 1 hour |
-| Launch standalone EFI applications from `/efi/` via GRUB chainloading | 2–5 hours |
 | Sort images alphabetically | 0.5–1 day |
 | Configure a default image, timeout and boot mode via an optional `/multiboot.conf` | 0.5–1 day |
 | Add a graphical GRUB theme | 1–2 days |
@@ -51,7 +50,6 @@ we can estimate it reliably.
 
 | Feature | Estimated effort | Main uncertainty |
 | --- | ---: | --- |
-| Recursive ISO discovery beyond one subdirectory level | 1–3 days | Scan time and menu navigation on large drives |
 | Secure Boot | Weeks to months | Signing, trust chain, shim review and maintenance |
 | Persistent Linux live sessions | 1–2 weeks for one distribution | Distribution-specific initramfs integration |
 | VHD/VHDX boot | Weeks to months | OS support for accessing the virtual disk after boot |
