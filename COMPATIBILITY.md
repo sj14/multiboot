@@ -36,6 +36,12 @@ The table records UEFI tests. With the method menu, selecting **Assisted** on De
 
 The separate [offline installation test](tests/debian.py) installed Debian 13.8.0 Netinst amd64 onto a blank virtual disk under UEFI and reached the installed system's login prompt with the USB drive removed. It uses a temporary copy with a serial text installer menu and automated answers. The graphical boot test uses the original ISO.
 
+## Haiku (x86-64 OVMF)
+
+Haiku R1/beta6 Anyboot reaches the welcome screen as a QEMU CD-ROM. With the ISO stored on exFAT, both **Native EFI** and **EFI DVD** load the kernel, which then reports `PANIC: did not find any boot partitions!`. The virtual EFI DVD is unavailable after the kernel takes over.
+
+In a test USB image, **Native EFI** reached the welcome screen after copying the ISO's BFS partition (1,400 MiB starting at byte offset 6 MiB) into a separate Haiku BFS GPT partition on the same drive. These offsets are specific to the tested image. The installer does not create this partition.
+
 ## Linux via EFI DVD (x86-64 OVMF)
 
 Select the ISO, then **EFI DVD** (**d**). The combined method uses both virtual initramfs files and the EFI `LoadFile2` protocol. It maps the original ISO read-only before restoring the distribution’s `/init`. The results below include QEMU/KVM tests of the combined prototype with original menus. Alpine and Debian Live also reached login and the live shell respectively using the three-second default in the regular build. Physical firmware and installation to disk remain unverified for this method.
