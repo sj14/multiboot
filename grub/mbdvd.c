@@ -327,10 +327,49 @@ archive_header (const grub_uint8_t *p)
 struct search
 {
   unsigned remaining;
+  unsigned probes;
   char current[ID_SIZE], found[MAX_OVERLAYS][ID_SIZE];
   unsigned matches;
   grub_uint8_t *blocks;
 };
+
+struct candidate
+{
+  grub_uint32_t lba;
+  char name[ID_SIZE];
+};
+
+// Probe complete, small groups only. A partial group could hide a second archive.
+static void
+probe_group (struct search *scan, struct candidate *files, unsigned total,
+             unsigned used, grub_uint8_t *buf)
+{
+  if (total < 2 || total > scan->probes || total > scan->remaining
+      || scan->matches == MAX_OVERLAYS)
+    return;
+  int kernel = 0;
+  const char *archive = NULL;
+  for (unsigned i = 0; i < total; i++)
+    {
+      scan->probes--;
+      scan->remaining--;
+      if (read_iso (files[i].lba, 2048, buf))
+        return;
+      if (buf[510] == 0x55 && buf[511] == 0xaa && !grub_memcmp (buf + 514, "HdrS", 4))
+        kernel = 1;
+      else if (archive_header (buf))
+        {
+          if (archive)
+            return;
+          archive = files[i].name;
+        }
+    }
+  if (kernel && archive)
+    {
+      grub_strcpy (scan->current + used, archive);
+      grub_strcpy (scan->found[scan->matches++], scan->current);
+    }
+}
 
 // Bound both recursion and total I/O, including on cyclic directory trees.
 static grub_err_t
@@ -343,6 +382,9 @@ scan_directory (struct search *scan, const grub_uint8_t *dir, unsigned depth, un
       || first + bytes / 2048 > media.last_block + 1)
     return grub_error (GRUB_ERR_BAD_FS, "Unsupported ISO directory");
   grub_uint8_t *buf = scan->blocks + depth * 2048;
+  struct candidate files[8];
+  unsigned candidates = 0;
+  int skip_group = 0;
   for (grub_uint64_t block = first; block < first + bytes / 2048; block++)
     {
       if (!scan->remaining-- || read_iso (block, 2048, buf))
@@ -356,6 +398,7 @@ scan_directory (struct search *scan, const grub_uint8_t *dir, unsigned depth, un
           unsigned n = p[32];
           if (n == 1 && (name[0] == 0 || name[0] == 1))
             continue;
+          int probe = 0;
           if (!(p[25] & 2))
             {
               if (n >= 2 && !grub_memcmp (name + n - 2, ";1", 2))
@@ -367,19 +410,35 @@ scan_directory (struct search *scan, const grub_uint8_t *dir, unsigned depth, un
               for (unsigned i = 0; i < n; i++)
                 if (name[i] == '-' || name[i] == '_')
                   base = i + 1;
+              grub_uint64_t lba = grub_get_unaligned32 (p + 2);
+              grub_uint32_t size = grub_get_unaligned32 (p + 10);
               if ((n < 6 || grub_strncasecmp (name, "initrd", 6))
                   && (n < 9 || grub_strncasecmp (name, "initramfs", 9))
                   && (n - base != 6 || grub_strncasecmp (name + base, "initrd", 6)))
+                {
+                  if (skip_group || size < 4 * 1024 * 1024 || size > 512 * 1024 * 1024)
+                    continue;
+                  if (candidates == 8 || used + 1 + n >= ID_SIZE - 8
+                      || p[25] || lba + (size + 2047) / 2048 > media.last_block + 1)
+                    {
+                      skip_group = 1;
+                      continue;
+                    }
+                  probe = 1;
+                  files[candidates].lba = lba;
+                }
+              else if (size < 6)
                 continue;
-              grub_uint64_t lba = grub_get_unaligned32 (p + 2);
-              if (grub_get_unaligned32 (p + 10) < 6)
-                continue;
-              if (lba > media.last_block || !scan->remaining-- || read_iso (lba, 2048, buf + 2048))
-                return grub_error (GRUB_ERR_READ_ERROR, "Cannot probe ISO archive");
-              if (!archive_header (buf + 2048))
-                continue;
-              if (scan->matches == MAX_OVERLAYS)
-                return grub_error (GRUB_ERR_BAD_ARGUMENT, "Too many ISO initramfs entries");
+              else
+                {
+                  if (lba > media.last_block || !scan->remaining-- || read_iso (lba, 2048, buf + 2048))
+                    return grub_error (GRUB_ERR_READ_ERROR, "Cannot probe ISO archive");
+                  if (!archive_header (buf + 2048))
+                    continue;
+                  skip_group = 1;
+                  if (scan->matches == MAX_OVERLAYS)
+                    return grub_error (GRUB_ERR_BAD_ARGUMENT, "Too many ISO initramfs entries");
+                }
             }
           if (used + 1 + n >= ID_SIZE)
             return grub_error (GRUB_ERR_BAD_FS, "ISO scan path too long");
@@ -397,10 +456,14 @@ scan_directory (struct search *scan, const grub_uint8_t *dir, unsigned depth, un
               if (err)
                 return err;
             }
+          else if (probe)
+            grub_strcpy (files[candidates++].name, scan->current + used);
           else
             grub_memcpy (scan->found[scan->matches++], scan->current, used + 2 + n);
         }
     }
+  if (!skip_group)
+    probe_group (scan, files, candidates, used, buf);
   return GRUB_ERR_NONE;
 }
 
@@ -685,7 +748,7 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
   source_id = source->media->media_id;
   media.io_align = source->media->io_align;
   media.last_block = map.total / 4 - 1;
-  struct search scan = { .remaining = 4096 };
+  struct search scan = { .remaining = 4096, .probes = 32 };
   int combined = target && !grub_strcmp (target, "combined");
   if (combined || (target && !grub_strcmp (target, "auto")))
     {
