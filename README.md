@@ -14,8 +14,8 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 | --- | --- | --- |
 | Installer platforms | [Linux and macOS](DEVELOPMENT.md#go-installer) (x86-64 and ARM64), [Windows](DEVELOPMENT.md#windows-installer-experimental) (x86-64, experimental) | [Windows and Linux](https://www.ventoy.net/en/doc_start.html) |
 | Installer interfaces | Combined GUI and CLI; static CLI also available on Linux | GUI and CLI |
-| Bootable files | Linux ISOs and experimental Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
-| Architectures | x86-64 UEFI (Linux and Windows 11 Setup); IA32 UEFI on x86-64 CPUs and ARM64 UEFI (experimental, assisted and native Linux boot) | x86-64, IA32, ARM64 and MIPS64EL UEFI |
+| Bootable files | Linux ISOs; experimental FreeBSD 15.2 bootonly and Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
+| Architectures | x86-64 UEFI (Linux, FreeBSD and Windows 11 Setup); IA32 UEFI on x86-64 CPUs and ARM64 UEFI (experimental, assisted and native Linux boot) | x86-64, IA32, ARM64 and MIPS64EL UEFI |
 | Legacy BIOS | Linux only | Supported |
 | Secure Boot | Unsupported | [IA32 and x86-64 UEFI](https://www.ventoy.net/en/doc_secure.html) |
 | Partition layout | GPT with exFAT data partition | MBR or GPT with exFAT by default and other filesystem options |
@@ -85,6 +85,8 @@ Continue with **Boot an ISO**.
 3. On a machine with Secure Boot disabled, select the USB drive in the firmware boot menu. Choose the ISO. If prompted, wait three seconds for assisted boot or press Esc for native boot. Choose an entry in the ISO menu.
 
 GRUB scans the directory on each boot. Assisted boot makes the USB data partition read-only for the session. Keep the drive connected. See [boot methods and limitations](COMPATIBILITY.md) if an image fails to start.
+
+**FreeBSD (experimental):** On x86-64 UEFI with exFAT, select the FreeBSD 15.2 amd64 bootonly ISO directly from the main menu. Multiboot detects it by its contents and loads a small startup environment from the ISO. The installer reads the ISO from the USB drive. Keep the drive connected and choose a different disk as the installation target. Other FreeBSD versions may use incompatible libraries.
 
 **Linux via EFI DVD (experimental):** On x86-64 UEFI with exFAT, press **d** in the main menu, then select a Linux ISO to run its own EFI loader and boot menu. The USB data partition becomes read-only when Linux maps the ISO. If the loader hangs or Linux cannot find its media, reboot and select the ISO directly from the main menu.
 

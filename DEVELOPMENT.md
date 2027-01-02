@@ -153,6 +153,16 @@ On x86-64 UEFI, `grub/linux.cfg` tries `mbdvd` for exFAT images with `/efi/boot/
 
 Use `tests/live.sh` with an eligible ISO and check `guest.log` for `Multiboot: EFI DVD` followed by output from the ISO loader. Verify the desktop or installer in `screen.ppm`.
 
+### FreeBSD via EFI DVD
+
+The main menu recognizes `/boot/kernel/kernel`, `/boot/kernel/geom_nop.ko` and `/sbin/gconcat` together. On x86-64 UEFI, `mbdvd ISO PARTUUID --freebsd` uses the selected ISO on `(loop)` and the same partition-relative sector map as Linux. The adapter assumes the FreeBSD 15.2 amd64 bootonly file layout and library versions. It accepts up to 256 extents aligned to 2048 bytes.
+
+At build time `grub/freebsd/template.py` generates an ISO 9660 skeleton with Rock Ridge permissions, `/etc/rc` and empty directory entries. At boot GRUB fills the entries with tools and libraries from the selected ISO and adds the partition UUID and sector map to `/etc/map`. The bootstrap image is limited to 16 MiB. Only the virtual DVD view redirects `/COPYRIGHT` to that image and appends settings to `/boot/loader.conf` (both settings and original configuration must fit one sector).
+
+FreeBSD loads the bootstrap as `md0`. Its startup script waits for the GPT partition, creates a `gnop` device with 100% write failure per extent and joins multiple devices using transient `gconcat create`. `reboot -r` switches the running kernel to the original ISO. These devices do not protect the underlying USB disk from direct writes. Never select the boot stick as the install target.
+
+Run `nix develop -c python3 -Wignore::SyntaxWarning tests/freebsd.py /absolute/path/FreeBSD-15.2-RELEASE-amd64-bootonly.iso` with a verified image. The test checks the serial log for the mapped root device and installer welcome message on both contiguous and fragmented exFAT.
+
 ### Linux via EFI DVD
 
 The **d** submenu calls `mbdvd` with the partition UUID and ISO path. GRUB builds a supplemental initrd from `multiboot.cpio`, `dvd.cpio`, the extent table and the two arguments. Debian Netinst also needs its kernel's `md-modules` package. The ISO loader controls the boot menu and kernel command line.

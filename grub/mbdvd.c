@@ -11,6 +11,7 @@
 #include <grub/procfs.h>
 #include <grub/safemath.h>
 #include "mbmap.h"
+#include "freebsd-root.h"
 
 typedef grub_efi_status_t status_t;
 typedef grub_efi_block_io_t block_io;
@@ -49,6 +50,7 @@ static char *identity;
 enum { ID_SIZE = 96, MAX_OVERLAYS = 32 };
 struct initrd_overlay {
   grub_uint64_t start, archive, blocks, directory, size;
+  const char *replacement;
   unsigned pos;
   char args[ID_SIZE];
 };
@@ -469,9 +471,10 @@ scan_directory (struct search *scan, const grub_uint8_t *dir, unsigned depth, un
 
 // Follow ordinary, single-extent ISO 9660 records in the primary volume.
 static grub_err_t
-overlay_initrd (const char *component)
+overlay_file (const char *component)
 {
   struct initrd_overlay *item = &overlays[overlay_count];
+  item->replacement = NULL;
   const char *target = component;
   if (*component != '/' || grub_strlen (component) > ID_SIZE - sizeof ("overlay "))
     return grub_error (GRUB_ERR_BAD_ARGUMENT, "Invalid overlay path");
@@ -551,7 +554,84 @@ overlay_initrd (const char *component)
   return GRUB_ERR_NONE;
 fail:
   grub_free (buf);
-  return grub_error (GRUB_ERR_BAD_FS, "Unsupported ISO initrd layout");
+  return grub_error (GRUB_ERR_BAD_FS, "Unsupported ISO overlay layout");
+}
+
+// The first block holds loader.conf. The rest is an independent ISO 9660
+// filesystem for md(4), containing only the tools needed before reroot.
+static grub_err_t
+prepare_freebsd (const char *uuid)
+{
+  static const char settings[] =
+    "\ngeom_nop_load=\"YES\"\ngeom_concat_load=\"YES\"\n"
+    "mdroot_load=\"YES\"\nmdroot_type=\"md_image\"\n"
+    "mdroot_name=\"/COPYRIGHT\"\nvfs.root.mountfrom=\"cd9660:/dev/md0\"\n";
+  const grub_size_t limit = 16 * 1024 * 1024;
+  if (grub_strlen (uuid) != 36 || count > 256)
+    return grub_error (GRUB_ERR_BAD_ARGUMENT, "FreeBSD requires a GPT UUID and at most 256 extents");
+  for (unsigned i = 0; i < 36; i++)
+    if (i == 8 || i == 13 || i == 18 || i == 23 ? uuid[i] != '-' : !grub_isxdigit (uuid[i]))
+      return grub_error (GRUB_ERR_BAD_ARGUMENT, "Invalid FreeBSD partition UUID");
+  for (grub_size_t i = 0; i < count; i++)
+    if (runs[i].logical % 4 || runs[i].physical % 4)
+      return grub_error (GRUB_ERR_BAD_FS, "FreeBSD requires 2048-byte aligned extents");
+
+  // Reuse a regular file in the loader's view only. GEOM later exposes the
+  // original sectors, including the unmodified copyright and loader files.
+  grub_uint64_t start = tail;
+  if (overlay_file ("/boot/loader.conf") || overlay_file ("/COPYRIGHT"))
+    return grub_errno;
+  struct initrd_overlay *conf = &overlays[0], *root = &overlays[1];
+  if (conf->size > 2048 - sizeof (settings))
+    return grub_error (GRUB_ERR_BAD_FS, "FreeBSD loader.conf too large");
+  extra = grub_memalign (512, limit + 2048);
+  if (!extra)
+    return grub_errno;
+  if (read_iso (conf->archive, 2048, extra))
+    return grub_error (GRUB_ERR_READ_ERROR, "Cannot read FreeBSD loader.conf");
+  grub_memcpy (extra + conf->size, settings, sizeof (settings));
+  conf->size += sizeof (settings) - 1;
+  conf->replacement = extra;
+
+  grub_uint8_t *image = (grub_uint8_t *) extra + 2048;
+  grub_memset (image, 0, limit);
+  grub_memcpy (image, root_template, sizeof (root_template));
+  grub_size_t used = sizeof (root_template), map_size;
+  char *map = get_runs (&map_size);
+  if (!map)
+    return grub_errno;
+  set_number (image + map_record + 2, used / 2048);
+  set_number (image + map_record + 10, 37 + map_size);
+  for (unsigned i = 0; i < 36; i++)
+    image[used + i] = grub_tolower (uuid[i]);
+  image[used + 36] = '\n';
+  grub_memcpy (image + used + 37, map, map_size);
+  grub_free (map);
+  used += ALIGN_UP (37 + map_size, 2048);
+  for (unsigned i = 0; i < ARRAY_SIZE (root_files); i++)
+    {
+      grub_file_t file = grub_file_open (root_files[i].path, GRUB_FILE_TYPE_CAT
+                                        | GRUB_FILE_TYPE_NO_DECOMPRESS);
+      if (!file)
+        return grub_errno;
+      grub_uint64_t size = file->size;
+      int ok = size && size <= limit - used
+               && grub_file_read (file, image + used, size) == (grub_ssize_t) size;
+      grub_file_close (file);
+      if (!ok)
+        return grub_error (GRUB_ERR_BAD_FS, "Cannot load FreeBSD file %s", root_files[i].path);
+      set_number (image + root_files[i].pos + 2, used / 2048);
+      set_number (image + root_files[i].pos + 10, size);
+      used += ALIGN_UP (size, 2048);
+    }
+  set_number (image + 16 * 2048 + 80, used / 2048);
+  root->replacement = (char *) image;
+  root->size = used;
+  root->start = start + 1;
+  tail = root->start + used / 2048;
+  if (tail > 0x100000000ULL)
+    return grub_error (GRUB_ERR_OUT_OF_RANGE, "FreeBSD ISO too large");
+  return GRUB_ERR_NONE;
 }
 
 static status_t __grub_efi_api
@@ -582,7 +662,7 @@ read_blocks (block_io *io, grub_uint32_t id, grub_efi_lba_t lba,
             continue;
           grub_uint8_t *entry = (grub_uint8_t *) out + (item->directory - lba) * 2048 + item->pos;
           set_number (entry + 2, item->start);
-          set_number (entry + 10, item->blocks * 2048 + length);
+          set_number (entry + 10, item->replacement ? item->size : item->blocks * 2048 + length);
         }
       out += n;
       bytes -= n;
@@ -597,7 +677,13 @@ read_blocks (block_io *io, grub_uint32_t id, grub_efi_lba_t lba,
       grub_uint64_t supplement = item->start + item->blocks;
       grub_size_t n = bytes;
       status_t status = GRUB_EFI_SUCCESS;
-      if (lba < supplement)
+      if (item->replacement)
+        {
+          grub_size_t offset = (lba - item->start) * 2048;
+          n = grub_min (n, ALIGN_UP (item->size, 2048) - offset);
+          grub_memcpy (out, item->replacement + offset, n);
+        }
+      else if (lba < supplement)
         {
           n = grub_min (n, (supplement - lba) * 2048);
           status = read_iso (item->archive + (lba - item->start), n, out);
@@ -726,6 +812,7 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
   grub_efi_boot_services_t *bs = grub_efi_system_table->boot_services;
   (void) cmd;
   const char *target = NULL;
+  int freebsd = argc == 3 && !grub_strcmp (argv[2], "--freebsd");
   if (argc >= 4 && !grub_strncmp (argv[argc - 1], "--overlay=", 10))
     target = argv[--argc] + 10;
   if ((argc != 1 && argc != 3 && argc != 4) || device)
@@ -766,7 +853,7 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
       if (grub_errno)
         goto out;
     }
-  if (argc > 1 && prepare_initrd (argc, argv))
+  if (!freebsd && argc > 1 && prepare_initrd (argc, argv))
     goto out;
   if (combined && !identity)
     {
@@ -774,16 +861,22 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
       goto out;
     }
   tail = media.last_block + 1;
-  if (scan.matches)
+  if (freebsd)
+    {
+      if (prepare_freebsd (argv[1]))
+        goto out;
+      grub_printf ("Multiboot: FreeBSD GEOM adapter\n");
+    }
+  else if (scan.matches)
     {
       for (unsigned i = 0; i < scan.matches; i++)
         {
-          if (overlay_initrd (scan.found[i]))
+          if (overlay_file (scan.found[i]))
             goto out;
           grub_printf ("Multiboot: detected overlay %s\n", scan.found[i]);
         }
     }
-  else if (target && overlay_initrd (target))
+  else if (target && overlay_file (target))
     goto out;
   media.last_block = tail - 1;
   grub_printf ("Multiboot: EFI DVD, %lu extents\n", (unsigned long) count);

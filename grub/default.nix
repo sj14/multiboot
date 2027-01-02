@@ -1,6 +1,9 @@
 { pkgs, package ? pkgs.grub2_efi }:
 package.overrideAttrs (old: {
   postPatch = old.postPatch + ''
+    cp ${pkgs.runCommand "freebsd-root.h" { nativeBuildInputs = [ pkgs.python3 pkgs.xorriso ]; } ''
+      python3 ${./freebsd}/template.py > $out
+    ''} grub-core/commands/freebsd-root.h
     patch -p1 < ${./extents.patch}
     cp ${./mbconfig.c} grub-core/commands/mbconfig.c
     cp ${./mbmap.c} grub-core/commands/mbmap.c

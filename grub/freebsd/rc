@@ -1,0 +1,33 @@
+#!/bin/sh
+# Run from the temporary md image. Only the original ISO supplies the installer.
+set -eu
+export PATH=/bin:/sbin
+exec < /etc/map
+read -r uuid
+disk=gptid/$uuid
+timeout=30
+while [ ! -c "/dev/$disk" ]; do
+    if [ "$timeout" -eq 0 ]; then
+        echo "Multiboot: missing /dev/$disk" >&2
+        exit 1
+    fi
+    sleep 1
+    timeout=$((timeout - 1))
+done
+
+set --
+while read -r start sectors; do
+    name=mb$#
+    gnop create -S 2048 -Z "$name" -w 100 -o "$((start * 512))" \
+        -s "$((sectors * 512))" "$disk"
+    set -- "$@" "$name.nop"
+done
+if [ "$#" -eq 1 ]; then
+    device=$1
+else
+    # "create" is transient; "label" would write metadata to the stick.
+    gconcat create mb "$@"
+    device=concat/mb
+fi
+kenv "vfs.root.mountfrom=cd9660:/dev/$device"
+reboot -r

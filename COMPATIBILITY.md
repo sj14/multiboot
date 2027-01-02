@@ -28,6 +28,7 @@ The table records UEFI tests. Debian Live was retested on exFAT with the three-p
 | Ubuntu 24.04.5 LTS Live Server amd64 | Installer language selection | Assisted, `/boot/grub/grub.cfg` |
 | Debian Live 13.8.0 Standard amd64 | Live shell | Assisted, `/boot/grub/grub.cfg` |
 | Debian 13.8.0 Netinst amd64 | Network hardware detection | Assisted, graphical installer |
+| FreeBSD 15.2 RELEASE amd64 bootonly | Installer welcome screen with contiguous and fragmented (two extents) ISO | Main menu, automatic EFI DVD and GEOM adapter |
 | Arch Linux 2026.12.01 x86_64 | Live root shell | Native, `/boot/grub/loopback.cfg` |
 | LiberNT clang amd64 release 840e8cd5638 | Desktop with contiguous and fragmented (six extents) ISO | Virtual EFI DVD, x86-64 |
 | NixOS Minimal 27.05pre1153835.c4761e97a7a1 | Live shell | Assisted, `/EFI/BOOT/grub.cfg` |
