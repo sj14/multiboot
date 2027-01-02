@@ -62,7 +62,7 @@ func (l layout) format() error {
 	if err := out.Flush(); err != nil {
 		return err
 	}
-	data, err := exfat.FormatImage(l.data, l.data.size, exfat.FormatConfig{Label: "MBDATA"})
+	data, err := exfat.FormatImage(l.data, l.data.size, exfat.FormatConfig{Label: "DTDATA"})
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func (l layout) checkVolumes(update bool) error {
 		return fmt.Errorf("expected exFAT data partition: %w", err)
 	}
 	defer data.Close()
-	if err := checkLabel(data, "MBDATA"); err != nil {
+	if err := checkLabel(data, "DTDATA"); err != nil {
 		return err
 	}
 	esp, err := fat32.OpenReader(io.NewSectionReader(l.esp, 0, l.esp.size), l.esp.size)
@@ -99,7 +99,7 @@ func (l layout) checkVolumes(update bool) error {
 		return fmt.Errorf("expected FAT32 EFI partition: %w", err)
 	}
 	defer esp.Close()
-	if err := checkLabel(esp, "MULTIBOOT"); err != nil {
+	if err := checkLabel(esp, "DISKTROVE"); err != nil {
 		return err
 	}
 	if update {

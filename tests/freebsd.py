@@ -37,7 +37,7 @@ for fragmented in (False, True):
         make_usb(source, fragmented)
         log = boot('second.iso', 'Welcome to FreeBSD!', usb=True)
         extents = 2 if fragmented else 1
-        device = b'concat/mb' if fragmented else b'mb0.nop'
+        device = b'concat/dt' if fragmented else b'dt0.nop'
         assert f'EFI DVD, {extents} extents'.encode() in log
         assert b'Trying to mount root from cd9660:/dev/' + device in log
         print(f'FreeBSD installer reached with {extents} extent(s)', flush=True)

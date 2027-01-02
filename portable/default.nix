@@ -10,9 +10,9 @@ let
   '';
   archive = platform: installer:
     let
-      name = "multiboot-${platform}";
+      name = "disktrove-${platform}";
       windows = pkgs.lib.hasPrefix "windows-" platform;
-      exe = "multiboot" + pkgs.lib.optionalString windows ".exe";
+      exe = "disktrove" + pkgs.lib.optionalString windows ".exe";
     in
     pkgs.runCommand name {
       nativeBuildInputs = [ pkgs.python3 pkgs.zip ];
@@ -42,7 +42,7 @@ let
 in {
   inherit sources package;
   release = pkgs.symlinkJoin {
-    name = "multiboot-release-installers";
+    name = "disktrove-release-installers";
     paths = [
       package
       (archive "linux-arm64" installers.installer-linux-arm64-cli)

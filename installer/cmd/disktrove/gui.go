@@ -8,7 +8,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/sj14/multiboot/installer/internal/disk"
+	"github.com/sj14/disktrove/installer/internal/disk"
 	"go.hasen.dev/generic"
 	ui "go.hasen.dev/shirei"
 	"go.hasen.dev/shirei/app"
@@ -28,7 +28,7 @@ type window struct {
 
 func runGUI() error {
 	if os.Geteuid() == 0 {
-		return errors.New("start Multiboot as a regular user; it requests authorization when needed")
+		return errors.New("start DiskTrove as a regular user; it requests authorization when needed")
 	}
 	if !graphicalSession() {
 		return errors.New("the GUI requires Wayland or X11")
@@ -36,7 +36,7 @@ func runGUI() error {
 	var win window
 	win.scan()
 	generic.AddExitCleanup(win.pending.Wait)
-	app.SetupWindow("Multiboot", 540, 352)
+	app.SetupWindow("DiskTrove", 540, 352)
 	app.Run(win.frame)
 	return nil
 }
@@ -72,7 +72,7 @@ func (win *window) frame() {
 				w.Icon(w.IcoUsb, ui.FontSize(24), ui.TextColor(0, 0, 100, 1))
 			})
 			ui.Container(ui.Attrs(ui.Gap(3)), func() {
-				ui.Label("Multiboot", ui.FontSize(22), ui.FontWeight(ui.WeightBold), ui.TextColorVec(canvas.Text))
+				ui.Label("DiskTrove", ui.FontSize(22), ui.FontWeight(ui.WeightBold), ui.TextColorVec(canvas.Text))
 				ui.Label("USB installer  ·  x86-64 BIOS + UEFI", ui.FontSize(13), ui.TextColorVec(colors.MutedText))
 			})
 		})
@@ -115,7 +115,7 @@ func (win *window) choose() {
 		drive = win.drives[win.selected]
 	}
 	disabled := drive.Sequence == "" || drive.Unavailable != ""
-	ui.Label("Install erases the entire drive and creates a GPT layout with exFAT.\nUpdate replaces the boot files and keeps your files on MBDATA.", ui.TextColorVec(colors.Surfaces.Canvas.Text))
+	ui.Label("Install erases the entire drive and creates a GPT layout with exFAT.\nUpdate replaces the boot files and keeps your files on DTDATA.", ui.TextColorVec(colors.Surfaces.Canvas.Text))
 	status := win.status
 	if drive.Unavailable != "" {
 		status = drive.Unavailable
@@ -173,7 +173,7 @@ func (win *window) start(target disk.Target, action, confirmation string) {
 		ui.Post(func() {
 			win.busy = false
 			win.scan()
-			win.status = "Done. Copy trusted ISOs to /isos/ or EFI files to /efi/ on MBDATA."
+			win.status = "Done. Copy trusted ISOs to /isos/ or EFI files to /efi/ on DTDATA."
 			if err != nil {
 				win.status = err.Error()
 			}

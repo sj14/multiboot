@@ -1,5 +1,5 @@
 {
-  description = "UEFI and BIOS multiboot USB for Linux ISOs";
+  description = "DiskTrove: UEFI and BIOS USB for Linux ISOs";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   outputs =
     { self, nixpkgs }:
@@ -41,7 +41,7 @@
       bios = import ./grub/bios.nix { inherit pkgs initrds; grub = biosGrub; };
       initrds = import ./initrd { inherit pkgs readInit; };
       readInit = pkgs.pkgsStatic.stdenv.mkDerivation {
-        name = "multiboot-read-init";
+        name = "disktrove-read-init";
         dontUnpack = true;
         nativeBuildInputs = [ pkgs.pkg-config ];
         buildInputs = [ pkgs.pkgsStatic.libarchive ];
@@ -51,20 +51,20 @@
         installPhase = "install -Dm755 read-init $out/bin/read-init";
       };
       armInitrds = import ./initrd { inherit pkgs; static = cross.pkgsStatic; };
-      efiModules = "part_gpt fat exfat iso9660 loopback normal regexp linux configfile mbconfig udf squash4";
+      efiModules = "part_gpt fat exfat iso9660 loopback normal regexp linux configfile dtconfig udf squash4";
       efiFiles = archive: ''
         boot/grub/grub.cfg=${./grub.cfg} linux.cfg=${./grub/linux.cfg} \
-        modules.cfg=${./grub/modules.cfg} multiboot.cpio=${archive}/multiboot.cpio'';
-      efi = pkgs.runCommand "multiboot-efi" { nativeBuildInputs = [ grub ]; } ''
+        modules.cfg=${./grub/modules.cfg} disktrove.cpio=${archive}/disktrove.cpio'';
+      efi = pkgs.runCommand "disktrove-efi" { nativeBuildInputs = [ grub ]; } ''
         mkdir -p $out
         export SOURCE_DATE_EPOCH=1700000000
         grub-mkstandalone -O x86_64-efi --locales= --fonts=unicode --themes= \
-          --modules='${efiModules} serial mbwindows chain' \
+          --modules='${efiModules} serial dtwindows chain' \
           -o $out/BOOTX64.EFI ${efiFiles initrds} \
           dvd.cpio=${initrds}/dvd.cpio \
           windows.cfg=${./grub/windows.cfg} \
           wimboot.efi=${pkgs.wimboot}/share/wimboot/wimboot.x86_64.efi \
-          mbsetup.exe=${windows}/mbsetup.exe winpeshl.ini=${windows}/winpeshl.ini
+          dtsetup.exe=${windows}/dtsetup.exe winpeshl.ini=${windows}/winpeshl.ini
         grub-mkstandalone -O i386-efi -d ${ia32Grub}/lib/grub/i386-efi \
           --locales= --fonts=unicode --themes= \
           --modules='${efiModules} serial' \
@@ -105,17 +105,17 @@
       };
       version = self.shortRev or self.dirtyShortRev or "dev";
       installerTags = gui: [ "bootassets" ] ++ pkgs.lib.optional gui "gui";
-      bootAssets = pkgs.runCommand "multiboot-boot-assets" {} ''
+      bootAssets = pkgs.runCommand "disktrove-boot-assets" {} ''
         mkdir "$out"
         cp ${bios}/{core.img,mbr.bin,BIOS.TAR} ${efi}/{BOOTX64.EFI,BOOTIA32.EFI,BOOTAA64.EFI} "$out/"
         truncate -s 128M esp.img
-        ${pkgs.dosfstools}/bin/mkfs.vfat --invariant -F 32 -n MULTIBOOT esp.img
+        ${pkgs.dosfstools}/bin/mkfs.vfat --invariant -F 32 -n DISKTROVE esp.img
         export SOURCE_DATE_EPOCH=1700000000
         ${pkgs.mtools}/bin/mmd -i esp.img ::EFI ::EFI/BOOT
         gzip -n -c esp.img > "$out/esp.gz"
       '';
       installer = gui: pkgs.buildGoModule {
-        pname = "multiboot";
+        pname = "disktrove";
         inherit version;
         src = ./installer;
         vendorHash = "sha256-Tufl9jyzpe4im1NE9PEZghCOxEZVZW1YCehz5Ibp1uk=";
@@ -128,7 +128,7 @@
       };
       crossInstaller = os: arch: gui:
         let
-          exe = "multiboot" + pkgs.lib.optionalString (os == "windows") ".exe";
+          exe = "disktrove" + pkgs.lib.optionalString (os == "windows") ".exe";
           loader = pkgs.lib.optionalString (os == "linux" && arch == "amd64" && gui)
             "-I /lib64/ld-linux-x86-64.so.2";
           tags = pkgs.lib.concatStringsSep "," (installerTags gui);
@@ -137,7 +137,7 @@
           buildPhase = ''
             runHook preBuild
             GOOS=${os} GOARCH=${arch} go build -trimpath -tags ${tags} \
-              -ldflags "-s -w -X main.version=${version} ${loader}" -o ${exe} ./cmd/multiboot
+              -ldflags "-s -w -X main.version=${version} ${loader}" -o ${exe} ./cmd/disktrove
             runHook postBuild
           '';
           doCheck = false;
@@ -152,8 +152,8 @@
         installer-linux-arm64 = pkgs.runCommand "test-linux-arm64" {
           nativeBuildInputs = [ pkgs.qemu-user ];
         } ''
-          qemu-aarch64 -L ${arm.glibc} ${self.packages.${system}.installer-linux-arm64}/bin/multiboot --version
-          qemu-aarch64 ${self.packages.${system}.installer-linux-arm64-cli}/bin/multiboot --version
+          qemu-aarch64 -L ${arm.glibc} ${self.packages.${system}.installer-linux-arm64}/bin/disktrove --version
+          qemu-aarch64 ${self.packages.${system}.installer-linux-arm64-cli}/bin/disktrove --version
           touch "$out"
         '';
         go-installer = self.checks.${system}.installer;
@@ -169,7 +169,7 @@
       };
       packages.${system} = {
         # Keep final firmware, installers and VM test results out of the CI cache.
-        ci-dependencies = pkgs.linkFarm "multiboot-ci-dependencies" {
+        ci-dependencies = pkgs.linkFarm "disktrove-ci-dependencies" {
           inherit grub ia32Grub armGrub biosGrub initrds armInitrds windows;
         };
         go-installer = self.packages.${system}.installer-linux-amd64;
@@ -185,7 +185,7 @@
         inherit efi bios initrds ia32Grub armGrub armInitrds;
         portable = portable.package;
         release-installers = portable.release;
-        sources = pkgs.runCommand "multiboot-sources" { } ''
+        sources = pkgs.runCommand "disktrove-sources" { } ''
           mkdir -p sources "$out"
           cp -r ${portable.sources}/sources sources/installer
           cp -r ${grub.src} sources/grub

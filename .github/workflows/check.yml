@@ -143,7 +143,7 @@ jobs:
         run: |
           nix build .#release-installers -o result-installers
           mkdir release
-          cp result-installers/multiboot-* release/
+          cp result-installers/disktrove-* release/
       - uses: actions/upload-artifact@v7
         if: needs.changes.outputs.package == 'true'
         with:
@@ -298,19 +298,19 @@ jobs:
       - name: Verify the archives and run both Linux x86-64 variants without Nix
         working-directory: release
         run: |
-          archives=(multiboot-*.tar.gz multiboot-*.zip)
+          archives=(disktrove-*.tar.gz disktrove-*.zip)
           test "${#archives[@]}" -eq 7
           for archive in "${archives[@]}"; do
             case "$archive" in
               *.zip)
                 unzip -q "$archive" -d "$RUNNER_TEMP"
                 dir=${archive%.zip}
-                exe=multiboot.exe
+                exe=disktrove.exe
                 ;;
               *.tar.gz)
                 tar -C "$RUNNER_TEMP" -xzf "$archive"
                 dir=${archive%.tar.gz}
-                exe=multiboot
+                exe=disktrove
                 ;;
             esac
             test -s "$RUNNER_TEMP/$dir/$exe"
@@ -318,12 +318,12 @@ jobs:
               cmp "$RUNNER_TEMP/$dir/$file" "../$file"
             done
           done
-          "$RUNNER_TEMP/multiboot-linux-x86_64/multiboot" --version
-          "$RUNNER_TEMP/multiboot-linux-x86_64-gui/multiboot" --help | grep 'multiboot gui'
+          "$RUNNER_TEMP/disktrove-linux-x86_64/disktrove" --version
+          "$RUNNER_TEMP/disktrove-linux-x86_64-gui/disktrove" --help | grep 'disktrove gui'
           sha256sum "${archives[@]}" > SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
-          name: multiboot-release
+          name: disktrove-release
           path: release/
           if-no-files-found: error
   release:
@@ -341,7 +341,7 @@ jobs:
       - run: nix build .#sources
       - uses: actions/download-artifact@v8
         with:
-          name: multiboot-release
+          name: disktrove-release
           path: release
       - name: Publish the tested files as a GitHub release
         env:
@@ -353,7 +353,7 @@ jobs:
           cp ../result/upstream-sources.tar.gz .
           sha256sum upstream-sources.tar.gz >> SHA256SUMS
           tag=$GITHUB_REF_NAME
-          assets=(multiboot-*.tar.gz multiboot-*.zip SHA256SUMS upstream-sources.tar.gz)
+          assets=(disktrove-*.tar.gz disktrove-*.zip SHA256SUMS upstream-sources.tar.gz)
           if gh release view "$tag" >/dev/null; then
             gh release upload "$tag" "${assets[@]}" --clobber
           else
@@ -361,6 +361,6 @@ jobs:
             if [[ -f "../releases/$tag.md" ]]; then
               notes=(--notes-file "../releases/$tag.md")
             fi
-            gh release create "$tag" --verify-tag --title "Multiboot $tag" \
+            gh release create "$tag" --verify-tag --title "DiskTrove $tag" \
               "${notes[@]}" "${assets[@]}"
           fi

@@ -10,15 +10,15 @@ GRUB_MOD_LICENSE ("GPLv3+");
 
 static grub_command_t command, linux_cmd, initrd_cmd;
 static char *partition;
-extern char *mb_map_path;
-extern struct grub_procfs_entry mb_map;
+extern char *dt_map_path;
+extern struct grub_procfs_entry dt_map;
 static int extra_count;
 static char **extra_files;
 
 static grub_err_t
 load_linux (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 {
-  static char rdinit[] = "rdinit=/multiboot/init";
+  static char rdinit[] = "rdinit=/disktrove/init";
   char **args;
   grub_err_t result;
   int i;
@@ -45,8 +45,8 @@ load_linux (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 static grub_err_t
 load_initrd (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
 {
-  static char archive[] = "(memdisk)/multiboot.cpio";
-  static char map[] = "newc:multiboot/map:(proc)/multiboot.map";
+  static char archive[] = "(memdisk)/disktrove.cpio";
+  static char map[] = "newc:disktrove/map:(proc)/disktrove.map";
   char **args = grub_calloc ((grub_size_t) argc + extra_count + 3, sizeof (*args));
   grub_err_t result;
   if (!args)
@@ -74,17 +74,17 @@ run_menu (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
   if (!linux_cmd || !initrd_cmd)
     return grub_error (GRUB_ERR_BAD_ARGUMENT, "Load the linux module first");
 
-  partition = grub_xasprintf ("mb.part=%s", argv[1]);
-  mb_map_path = grub_xasprintf ("(%s)%s", grub_env_get ("data"), argv[2]);
-  if (partition && mb_map_path)
+  partition = grub_xasprintf ("dt.part=%s", argv[1]);
+  dt_map_path = grub_xasprintf ("(%s)%s", grub_env_get ("data"), argv[2]);
+  if (partition && dt_map_path)
     kernel_hook = grub_register_command_p1 ("linux", load_linux, 0, 0);
   if (kernel_hook)
     initrd_hook = grub_register_command_p1 ("initrd", load_initrd, 0, 0);
   if (initrd_hook)
     {
-      grub_procfs_register (mb_map.name, &mb_map);
+      grub_procfs_register (dt_map.name, &dt_map);
       result = grub_command_execute ("configfile", 1, argv);
-      grub_procfs_unregister (&mb_map);
+      grub_procfs_unregister (&dt_map);
     }
   else
     result = grub_errno;
@@ -94,26 +94,26 @@ run_menu (grub_command_t cmd __attribute__ ((unused)), int argc, char **argv)
   if (kernel_hook)
     grub_unregister_command (kernel_hook);
   grub_free (partition);
-  grub_free (mb_map_path);
-  partition = mb_map_path = 0;
+  grub_free (dt_map_path);
+  partition = dt_map_path = 0;
   return result;
 }
 
 #if defined (GRUB_MACHINE_EFI) && defined (__x86_64__)
-extern grub_err_t mb_dvd (grub_command_t, int, char **);
+extern grub_err_t dt_dvd (grub_command_t, int, char **);
 static grub_command_t dvd;
 #endif
 
-GRUB_MOD_INIT (mbconfig)
+GRUB_MOD_INIT (dtconfig)
 {
 #if defined (GRUB_MACHINE_EFI) && defined (__x86_64__)
-  dvd = grub_register_command ("mbdvd", mb_dvd, "ISO [PARTUUID [UDEB]]", "Boot a virtual EFI DVD.");
+  dvd = grub_register_command ("dtdvd", dt_dvd, "ISO [PARTUUID [UDEB]]", "Boot a virtual EFI DVD.");
 #endif
-  command = grub_register_command ("mbconfig", run_menu, "CONFIG PARTUUID ISO [FILE ...]",
-                                   "Run a Linux menu with the multiboot initramfs.");
+  command = grub_register_command ("dtconfig", run_menu, "CONFIG PARTUUID ISO [FILE ...]",
+                                   "Run a Linux menu with the DiskTrove initramfs.");
 }
 
-GRUB_MOD_FINI (mbconfig)
+GRUB_MOD_FINI (dtconfig)
 {
 #if defined (GRUB_MACHINE_EFI) && defined (__x86_64__)
   grub_unregister_command (dvd);

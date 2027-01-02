@@ -15,7 +15,7 @@ class ChangeSelection(unittest.TestCase):
             "installer/internal/disk/open_linux.go": {"linux", "package"},
             "installer/internal/disk/disk_darwin_test.go": {"macos"},
             "installer/internal/disk/storage.ps1": {"windows"},
-            "installer/cmd/multiboot/gui_unix.go": {"linux", "macos", "package"},
+            "installer/cmd/disktrove/gui_unix.go": {"linux", "macos", "package"},
             "installer/internal/installer/layout.go": PLATFORMS | {"package"},
             "installer/go.sum": PLATFORMS | {"package"},
             "tests/extents.py": {"grub"},

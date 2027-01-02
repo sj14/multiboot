@@ -78,7 +78,7 @@ func openTarget(target Target, confirm func(string) error, allowed func([]byte) 
 		return nil, errors.New(`expected \\.\PhysicalDriveN`)
 	}
 	if !windows.GetCurrentProcessToken().IsElevated() {
-		return nil, errors.New("run Multiboot as administrator")
+		return nil, errors.New("run DiskTrove as administrator")
 	}
 	// Keep the same handle from identification through the last write.
 	h, err := openDisk(target.Path, windows.GENERIC_READ|windows.GENERIC_WRITE)

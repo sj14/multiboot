@@ -3,8 +3,8 @@
 package main
 
 import (
-	"github.com/sj14/multiboot/installer/internal/disk"
-	"github.com/sj14/multiboot/installer/internal/installer"
+	"github.com/sj14/disktrove/installer/internal/disk"
+	"github.com/sj14/disktrove/installer/internal/installer"
 )
 
 func runHelper(target disk.Target, action, confirmation string) error {

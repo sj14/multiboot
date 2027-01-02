@@ -59,7 +59,7 @@ else
     fi
 fi
 echo "USB prepared in $SECONDS s"
-# Send Enter at the Multiboot and distribution menus, then capture the display.
+# Send Enter at the DiskTrove and distribution menus, then capture the display.
 {
     sleep 12
     echo 'sendkey ret'

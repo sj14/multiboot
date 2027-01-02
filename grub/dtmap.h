@@ -7,4 +7,4 @@ struct sector_map
   grub_err_t (*emit) (struct sector_map *);
 };
 
-grub_err_t mb_collect (grub_file_t file, struct sector_map *map);
+grub_err_t dt_collect (grub_file_t file, struct sector_map *map);

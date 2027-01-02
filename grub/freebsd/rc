@@ -8,7 +8,7 @@ disk=gptid/$uuid
 timeout=30
 while [ ! -c "/dev/$disk" ]; do
     if [ "$timeout" -eq 0 ]; then
-        echo "Multiboot: missing /dev/$disk" >&2
+        echo "DiskTrove: missing /dev/$disk" >&2
         exit 1
     fi
     sleep 1
@@ -17,7 +17,7 @@ done
 
 set --
 while read -r start sectors; do
-    name=mb$#
+    name=dt$#
     gnop create -S 2048 -Z "$name" -w 100 -o "$((start * 512))" \
         -s "$((sectors * 512))" "$disk"
     set -- "$@" "$name.nop"
@@ -26,8 +26,8 @@ if [ "$#" -eq 1 ]; then
     device=$1
 else
     # "create" is transient; "label" would write metadata to the stick.
-    gconcat create mb "$@"
-    device=concat/mb
+    gconcat create dt "$@"
+    device=concat/dt
 fi
 kenv "vfs.root.mountfrom=cd9660:/dev/$device"
 reboot -r

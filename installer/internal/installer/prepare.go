@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/sj14/multiboot/installer/internal/disk"
+	"github.com/sj14/disktrove/installer/internal/disk"
 )
 
 func Install(path string, confirm func(string) error) error {
@@ -82,6 +82,6 @@ func apply(d disk.Device, update bool) error {
 			return err
 		}
 	}
-	fmt.Println("Done. Copy trusted ISOs to /isos/ or EFI files to /efi/ on MBDATA.")
+	fmt.Println("Done. Copy trusted ISOs to /isos/ or EFI files to /efi/ on DTDATA.")
 	return nil
 }

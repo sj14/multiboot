@@ -10,7 +10,7 @@ import (
 	"io"
 
 	"github.com/go-volumes/gpt"
-	"github.com/sj14/multiboot/installer/internal/disk"
+	"github.com/sj14/disktrove/installer/internal/disk"
 )
 
 const (
@@ -67,9 +67,9 @@ func newLayout(f disk.Storage, size int64) (layout, error) {
 }
 
 var specs = []struct{ name, guid string }{
-	{"MultibootBIOS", "21686148-6449-6e6f-744e-656564454649"},
-	{"MultibootEFI", "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"},
-	{"MultibootData", "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"},
+	{"DiskTroveBIOS", "21686148-6449-6e6f-744e-656564454649"},
+	{"DiskTroveEFI", "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"},
+	{"DiskTroveData", "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"},
 }
 
 func randomGUID() []byte {
@@ -80,7 +80,7 @@ func randomGUID() []byte {
 	return id
 }
 
-// Only the standard 128-entry GPT used by both Multiboot installers is supported.
+// Only the standard 128-entry GPT used by both DiskTrove installers is supported.
 func (l layout) writeGPT() error {
 	last := uint64(l.disk.size/sector - 1)
 	mbr := make([]byte, sector)

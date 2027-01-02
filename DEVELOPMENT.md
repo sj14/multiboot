@@ -1,4 +1,4 @@
-# Multiboot development
+# DiskTrove development
 
 ## Prepare a drive with Nix
 
@@ -8,7 +8,7 @@ Use an x86-64 Linux host with Nix flakes. Build and list disks as an ordinary us
 
 ```sh
 nix build
-./result/bin/multiboot list
+./result/bin/disktrove list
 ```
 
 New drives use exFAT so files can be copied from Linux, Windows and macOS. Updates require an existing exFAT data partition.
@@ -16,7 +16,7 @@ New drives use exFAT so files can be copied from Linux, Windows and macOS. Updat
 Replace `/dev/sdX` with the whole USB disk. Check the displayed identity again before typing the requested confirmation. Keep the drive connected until the command finishes.
 
 ```sh
-sudo ./result/bin/multiboot install /dev/sdX
+sudo ./result/bin/disktrove install /dev/sdX
 ```
 
 No firmware variables are changed. `nix run . --` also exposes the installer when already running as root.
@@ -25,11 +25,11 @@ No firmware variables are changed. `nix run . --` also exposes the installer whe
 
 After updating Go dependencies, run `./nix/update-vendor-hash.sh` from the repository root with Go and Nix available. It hashes a fresh vendor directory and updates `vendorHash` in `flake.nix`.
 
-On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a single executable for the CLI and GUI. `go-installer` and `installer-gui` are aliases. Start `./result-go/bin/multiboot` without arguments to open the GUI in a desktop session. With neither `WAYLAND_DISPLAY` nor `DISPLAY` set, or when running as root, it prints usage instead. Use `gui`, `--help` or `--version` explicitly to select the interface, show help or print the build revision.
+On x86-64 Linux, `nix build .#installer-linux-amd64 -o result-go` builds a single executable for the CLI and GUI. `go-installer` and `installer-gui` are aliases. Start `./result-go/bin/disktrove` without arguments to open the GUI in a desktop session. With neither `WAYLAND_DISPLAY` nor `DISPLAY` set, or when running as root, it prints usage instead. Use `gui`, `--help` or `--version` explicitly to select the interface, show help or print the build revision.
 
 Windows and macOS packages always combine GUI and CLI. On Linux, append `-cli` for a static executable without Shirei. The combined Linux builds use glibc even for CLI commands because Shirei uses purego to load shared libraries. The native x86-64 Nix package uses the Nix dynamic loader. `nix build .#release-installers` produces all seven download archives, including combined Linux executables that use the standard system glibc loaders. `nix build .#portable` produces just the static x86-64 Linux archive.
 
-Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. All installers embed x86 BIOS, x86-64 UEFI, IA32 UEFI and ARM64 UEFI boot files. Copy `result-linux-arm64/bin/multiboot` to a glibc-based ARM64 Linux host. The `installer-linux-arm64-cli` build is static. CI runs both with `--version` under QEMU user emulation.
+Cross-compile on x86-64 Linux. The macOS executables are for Apple Silicon and Intel hosts respectively. All installers embed x86 BIOS, x86-64 UEFI, IA32 UEFI and ARM64 UEFI boot files. Copy `result-linux-arm64/bin/disktrove` to a glibc-based ARM64 Linux host. The `installer-linux-arm64-cli` build is static. CI runs both with `--version` under QEMU user emulation.
 
 ```sh
 nix build .#installer-linux-arm64 -o result-linux-arm64
@@ -38,13 +38,13 @@ nix build .#installer-darwin-arm64 -o result-darwin-arm64
 nix build .#installer-darwin-amd64 -o result-darwin-amd64
 ```
 
-Each output contains `bin/multiboot` (`bin/multiboot.exe` on Windows). Windows builds use the console subsystem so command output can be redirected. A console window may appear when launching the GUI.
+Each output contains `bin/disktrove` (`bin/disktrove.exe` on Windows). Windows builds use the console subsystem so command output can be redirected. A console window may appear when launching the GUI.
 
-Run `./result-go/bin/multiboot list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package includes the GUI. The portable archive ships the static CLI.
+Run `./result-go/bin/disktrove list` to inspect devices without root. The same binary accepts the `install` and `update` commands above with the same precautions. The default package includes the GUI. The portable archive ships the static CLI.
 
-The Go binary embeds the BIOS and EFI boot files and a compressed 128 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `MBDATA` with `/isos` and `/efi`. The Linux CLI needs no external disk utilities or filesystem mounts. From `installer/`, `go build ./cmd/multiboot` builds the CLI and `go build -tags gui ./cmd/multiboot` includes Shirei. These local builds lack boot assets and refuse installation and updates.
+The Go binary embeds the BIOS and EFI boot files and a compressed 128 MiB FAT32 template. Nix generates the template with `mkfs.vfat` because the Go FAT32 formatter's fixed 4 KiB clusters would leave fewer than 65,525 clusters at this size. The installer uses `go-filesystems/fat32` to manage boot files and `go-filesystems/exfat` to create `DTDATA` with `/isos` and `/efi`. The Linux CLI needs no external disk utilities or filesystem mounts. From `installer/`, `go build ./cmd/disktrove` builds the CLI and `go build -tags gui ./cmd/disktrove` includes Shirei. These local builds lack boot assets and refuse installation and updates.
 
-The installer writes the three partitions at fixed offsets and checks both GPT copies before updating. Updates require the standard Multiboot layout, the two volume labels and existing boot files. They leave the data partition untouched. Keep the drive connected until the operation finishes.
+The installer writes the three partitions at fixed offsets and checks both GPT copies before updating. Updates require the standard DiskTrove layout, the two volume labels and existing boot files. They leave the data partition untouched. Keep the drive connected until the operation finishes.
 
 The Go installer reads Linux sysfs for device identity, USB ancestry, partition layout and sizes. It checks `/proc/self/mountinfo`, `/proc/swaps` and sysfs holders before writing. Run it in the host mount namespace so these checks can see host mounts.
 
@@ -61,15 +61,15 @@ CI uses [the same checks](tests/installed.py) for the updated Linux, Windows and
 
 ### Windows installer
 
-**Installation erases the entire disk.** Physical USB hardware is unverified. Use a spare removable USB drive with at least 1 GiB and 512-byte logical sectors. Back up your files, disconnect unrelated removable drives and close applications using the target. Copy the verified `multiboot.exe` from the ZIP or `bin/multiboot.exe` from the Nix build to a local directory outside the target drive.
+**Installation erases the entire disk.** Physical USB hardware is unverified. Use a spare removable USB drive with at least 1 GiB and 512-byte logical sectors. Back up your files, disconnect unrelated removable drives and close applications using the target. Copy the verified `disktrove.exe` from the ZIP or `bin/disktrove.exe` from the Nix build to a local directory outside the target drive.
 
-Run the GUI as administrator, or open an elevated PowerShell session in that directory and run `.\multiboot.exe list`. Check the model, serial and capacity. Substitute the listed disk number for `N` below. For a fresh install, check the identity again before entering the exact erase confirmation:
+Run the GUI as administrator, or open an elevated PowerShell session in that directory and run `.\disktrove.exe list`. Check the model, serial and capacity. Substitute the listed disk number for `N` below. For a fresh install, check the identity again before entering the exact erase confirmation:
 
 ```powershell
-.\multiboot.exe install '\\.\PhysicalDriveN'
+.\disktrove.exe install '\\.\PhysicalDriveN'
 ```
 
-For an existing Multiboot drive, use `.\multiboot.exe update '\\.\PhysicalDriveN'` instead. Keep the drive connected until the operation finishes. Eject and reconnect it if Explorer has not refreshed the drive letters.
+For an existing DiskTrove drive, use `.\disktrove.exe update '\\.\PhysicalDriveN'` instead. Keep the drive connected until the operation finishes. Eject and reconnect it if Explorer has not refreshed the drive letters.
 
 The installer checks the [device descriptor](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_descriptor), device GUID and geometry on the open physical disk. The built-in Windows PowerShell Storage module supplies boot and system flags and partition information. The installer checks the volume extents, [locks](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_lock_volume) and dismounts volumes identified by GUID, and holds the handles through the final flush. Close open files before retrying a failed lock.
 
@@ -77,23 +77,23 @@ With Go installed, run `./tests/windows.ps1` from the repository root in elevate
 
 ### macOS installer
 
-Extract the verified macOS archive and enter its directory, or copy `bin/multiboot` from the appropriate Darwin build to the Mac. Install the trusted binary in a root-owned directory so the GUI can request administrator privileges through `osascript`:
+Extract the verified macOS archive and enter its directory, or copy `bin/disktrove` from the appropriate Darwin build to the Mac. Install the trusted binary in a root-owned directory so the GUI can request administrator privileges through `osascript`:
 
 ```sh
-sudo install -d -o root -g wheel -m 755 /Library/Multiboot
-sudo install -o root -g wheel -m 755 ./multiboot /Library/Multiboot/multiboot
-/Library/Multiboot/multiboot list
+sudo install -d -o root -g wheel -m 755 /Library/DiskTrove
+sudo install -o root -g wheel -m 755 ./disktrove /Library/DiskTrove/disktrove
+/Library/DiskTrove/disktrove list
 ```
 
 `list` uses `ioreg` to show external USB drives marked removable by macOS. Writing requires an APFS system disk and a writable USB drive of at least 1 GiB with 512-byte logical sectors. Check the model, capacity and serial number, back up your files and close applications using the USB drive. Start the GUI as your desktop user:
 
 ```sh
-/Library/Multiboot/multiboot gui
+/Library/DiskTrove/disktrove gui
 ```
 
-Alternatively, replace `/dev/diskN` with the whole USB drive and use `sudo /Library/Multiboot/multiboot install /dev/diskN` (**erases the entire disk**) or `sudo /Library/Multiboot/multiboot update /dev/diskN` to preserve an existing Multiboot data partition.
+Alternatively, replace `/dev/diskN` with the whole USB drive and use `sudo /Library/DiskTrove/disktrove install /dev/diskN` (**erases the entire disk**) or `sudo /Library/DiskTrove/disktrove update /dev/diskN` to preserve an existing DiskTrove data partition.
 
-The installer excludes the root APFS container and its physical stores. It checks the I/O Registry entry ID across confirmation, `diskutil unmountDisk` and exclusive access to `/dev/rdiskN`. It never forces an unmount. If a volume is busy, close open files and retry. It saves partition boundaries before opening the raw device because macOS can detach the partition driver while writing. Keep the drive connected until the installer finishes and macOS has remounted `MBDATA`.
+The installer excludes the root APFS container and its physical stores. It checks the I/O Registry entry ID across confirmation, `diskutil unmountDisk` and exclusive access to `/dev/rdiskN`. It never forces an unmount. If a volume is busy, close open files and retry. It saves partition boundaries before opening the raw device because macOS can detach the partition driver while writing. Keep the drive connected until the installer finishes and macOS has remounted `DTDATA`.
 
 For integration tests, copy all files from `nix build .#boot-assets` into `installer/internal/installer/boot/` on the Mac. With Go installed, run `./tests/macos-install.sh` from the repository root. The `imagetest` build tag restricts the additional test entry point to a 1 GiB image attached with `hdiutil`. CI tests a busy volume and checks a file on exFAT after updating, then boots the disk with SeaBIOS and OVMF on Linux.
 
@@ -102,8 +102,8 @@ For integration tests, copy all files from `nix build .#boot-assets` into `insta
 The GUI uses [Shirei](https://github.com/hasenj/go-shirei). On Linux it uses native Wayland when `WAYLAND_DISPLAY` is set and X11 otherwise. Use a regular desktop session with `pkexec` on `PATH` and a polkit authentication agent. The GUI requires a root-owned executable and protected parent directories for privilege escalation. From the extracted Linux GUI archive, install the verified binary in a trusted location, then start it as your desktop user:
 
 ```sh
-sudo install -D -o root -g root -m 755 ./multiboot /opt/multiboot/multiboot
-/opt/multiboot/multiboot gui
+sudo install -D -o root -g root -m 755 ./disktrove /opt/disktrove/disktrove
+/opt/disktrove/disktrove gui
 ```
 
 On NixOS, run the native build from the checkout:
@@ -119,9 +119,9 @@ The GUI checks ownership and permissions on its executable and parent directorie
 For a read-only UI preview using simulated drives, run the following from the repository root. The test writes four PNGs to a fresh directory without opening a window or accessing a physical disk.
 
 ```sh
-export MULTIBOOT_SNAPSHOTS="$(mktemp -d)"
-go -C installer test -tags gui -count=1 -run TestShireiScreens ./cmd/multiboot
-ls "$MULTIBOOT_SNAPSHOTS"
+export DISKTROVE_SNAPSHOTS="$(mktemp -d)"
+go -C installer test -tags gui -count=1 -run TestShireiScreens ./cmd/disktrove
+ls "$DISKTROVE_SNAPSHOTS"
 ```
 
 ### Update from a checkout
@@ -130,13 +130,13 @@ Back up the drive, disable automount and unmount all its partitions. Build the i
 
 ```sh
 nix build
-./result/bin/multiboot list
+./result/bin/disktrove list
 ```
 
 Replace `/dev/sdX` with the whole USB disk. Keep the drive connected until the update finishes.
 
 ```sh
-sudo ./result/bin/multiboot update /dev/sdX
+sudo ./result/bin/disktrove update /dev/sdX
 ```
 
 ## Engineering priorities
@@ -146,7 +146,7 @@ When trade-offs arise, use this order:
 1. **Reliability and compatibility.** Protect the source drive, reject invalid mappings and test real boots and installation.
 2. **Simplicity and maintainability.** Prefer established tools when they reduce the code and build logic we maintain. Keep the installer self-contained.
 3. **Few distribution-specific exceptions.** Use existing startup hooks and media detection. Keep necessary exceptions isolated.
-4. **Independence from the ISO's userspace.** Bundle tools privately under `/multiboot` when differing implementations or missing options can break boot.
+4. **Independence from the ISO's userspace.** Bundle tools privately under `/disktrove` when differing implementations or missing options can break boot.
 5. **Binary size.** Measure the cost, but accept a few extra MiB when they improve the higher priorities.
 
 Keep the GRUB sector map, Debian hooks and integration tests. Let the distribution initialize hardware. Reconsider the GRUB patch if maintaining it across upgrades becomes costly. Add a plugin framework only if concrete requirements justify it.
@@ -155,13 +155,13 @@ Keep the GRUB sector map, Debian hooks and integration tests. Let the distributi
 
 On x86-64 UEFI, `grub/linux.cfg` offers EFI DVD first for eligible exFAT images after the Windows and FreeBSD checks. The firmware must recognize the ISO's El Torito EFI partition. The loader must finish reading the DVD before `ExitBootServices()`.
 
-`grub/mbmap.c` walks the exFAT cluster chain once. Linux uses the text map; `grub/mbdvd.c` stores pairs of logical and partition-relative sector offsets. Each read translates 2048-byte DVD blocks into 512-byte sectors on the partition's EFI Block I/O handle and splits requests at extent boundaries. The DVD is read-only. The prototype requires 512-byte source blocks and at most 512-byte I/O alignment.
+`grub/dtmap.c` walks the exFAT cluster chain once. Linux uses the text map; `grub/dtdvd.c` stores pairs of logical and partition-relative sector offsets. Each read translates 2048-byte DVD blocks into 512-byte sectors on the partition's EFI Block I/O handle and splits requests at extent boundaries. The DVD is read-only. The prototype requires 512-byte source blocks and at most 512-byte I/O alignment.
 
-Use `tests/live.sh` with an eligible ISO and check `guest.log` for `Multiboot: EFI DVD` followed by output from the ISO loader. Verify the desktop or installer in `screen.ppm`.
+Use `tests/live.sh` with an eligible ISO and check `guest.log` for `DiskTrove: EFI DVD` followed by output from the ISO loader. Verify the desktop or installer in `screen.ppm`.
 
 ### FreeBSD via EFI DVD
 
-The main menu recognizes `/boot/kernel/kernel`, `/boot/kernel/geom_nop.ko` and `/sbin/gconcat` together. On x86-64 UEFI, `mbdvd ISO PARTUUID --freebsd` uses the selected ISO on `(loop)` and the same partition-relative sector map as Linux. The adapter assumes the FreeBSD 15.2 amd64 bootonly file layout and library versions. It accepts up to 256 extents aligned to 2048 bytes.
+The main menu recognizes `/boot/kernel/kernel`, `/boot/kernel/geom_nop.ko` and `/sbin/gconcat` together. On x86-64 UEFI, `dtdvd ISO PARTUUID --freebsd` uses the selected ISO on `(loop)` and the same partition-relative sector map as Linux. The adapter assumes the FreeBSD 15.2 amd64 bootonly file layout and library versions. It accepts up to 256 extents aligned to 2048 bytes.
 
 At build time `grub/freebsd/template.py` generates an ISO 9660 skeleton with Rock Ridge permissions, `/etc/rc` and empty directory entries. At boot GRUB fills the entries with tools and libraries from the selected ISO and adds the partition UUID and sector map to `/etc/map`. The bootstrap image is limited to 16 MiB. Only the virtual DVD view redirects `/COPYRIGHT` to that image and appends settings to `/boot/loader.conf` (both settings and original configuration must fit one sector).
 
@@ -171,9 +171,9 @@ Run `nix develop -c python3 -Wignore::SyntaxWarning tests/freebsd.py /absolute/p
 
 ### Linux via EFI DVD
 
-After ISO selection, `grub/linux.cfg` marks the first available method as recommended and waits for input. `grub/modules.cfg` finds optional drivers for both mapped methods. For DVD it sets `mb_identify=yes` and calls `mbdvd` with `--overlay=combined`. Assisted and Native are independent choices because GRUB cannot retry after the kernel takes over.
+After ISO selection, `grub/linux.cfg` marks the first available method as recommended and waits for input. `grub/modules.cfg` finds optional drivers for both mapped methods. For DVD it sets `dt_identify=yes` and calls `dtdvd` with `--overlay=combined`. Assisted and Native are independent choices because GRUB cannot retry after the kernel takes over.
 
-GRUB supplies `multiboot.cpio`, `dvd.cpio`, the extent table, partition UUID and ISO path. The virtual DVD redirects matching primary ISO 9660 records to the original archive plus the supplement. Joliet, UDF and separate El Torito FAT copies remain unchanged. The ISO loader controls the boot menu and kernel command line.
+GRUB supplies `disktrove.cpio`, `dvd.cpio`, the extent table, partition UUID and ISO path. The virtual DVD redirects matching primary ISO 9660 records to the original archive plus the supplement. Joliet, UDF and separate El Torito FAT copies remain unchanged. The ISO loader controls the boot menu and kernel command line.
 
 The overlay scanner searches the primary ISO 9660 directory tree for file names beginning with `initrd` or `initramfs` or ending in `-initrd` or `_initrd` and checks the first sector for newc, gzip, xz, zstd or LZ4 magic. The scan allows eight directory levels including root, 4096 sector reads and up to 32 matching entries. Only single extents, absolute paths up to 87 bytes, 2048-byte blocks and directories up to 1 MiB are supported. If any target fails validation, GRUB stops before registering the DVD. Compression alone cannot prove that a file contains `/init`.
 
@@ -183,7 +183,7 @@ In directories without a recognized initramfs, the scanner groups two to eight f
 
 GRUB looks for a unique `dm-mod.ko` or `dm-mod.ko.xz` in `/lib/modules`, `/usr/lib/modules` or a `/boot/modloop-*` module image, or an architecture-matched `md-modules` udeb in the Linux package pool. Multiple sources disable supplementation. GRUB supplies the candidate before boot; PID 1 first tries the guest's own drivers and loads the supplement only if the kernel lacks Device Mapper. The udeb extractor uses the running kernel release. Debian Installer still needs its media rule. The modloop and udeb cases were verified in QEMU; loose module trees and XZ-compressed loose modules remain unverified.
 
-`--overlay=combined` requires `mb_identify=yes`. It installs the LoadFile2 observer even when the automatic scan finds overlays. A successful scan with no matches leaves just LoadFile2 active. Invalid layouts and scan errors still abort before DVD registration.
+`--overlay=combined` requires `dt_identify=yes`. It installs the LoadFile2 observer even when the automatic scan finds overlays. A successful scan with no matches leaves just LoadFile2 active. Invalid layouts and scan errors still abort before DVD registration.
 
 The guest's `expected initrd` line identifies the route:
 
@@ -219,9 +219,9 @@ Only `linux-install` restores the GitHub Actions Nix cache. Its key is the Nix s
 
 `nix build .#bios` builds GRUB for `i386-pc`. The [embedding script](grub/embed.py) sets the boot sector and contiguous core block list for the BIOS partition at LBA 2048. The core opens `BIOS.TAR` on the EFI partition for modules, the shared GRUB menu and the supplemental initramfs. The Windows module requires x86-64 UEFI. For a BIOS live test, prefix the Linux live test command below with `FIRMWARE=bios`.
 
-`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. For `BOOTX64.EFI`, Nix builds GRUB from source with the [Linux](grub/mbconfig.c) and [Windows](grub/mbwindows.c) modules. It embeds the pinned nixpkgs build of iPXE wimboot and a [WinPE launcher](windows/setup.c) cross-compiled with MinGW-w64. The EFI file embeds one supplemental CPIO archive built from [initrd](initrd) with musl. Inspect it with `nix build .#initrds` and `cpio -it < result/multiboot.cpio`. The development shell includes util-linux, udev tools, dosfstools, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
+`flake.lock` pins nixpkgs. GRUB's `grub-mkstandalone` embeds [grub.cfg](grub.cfg) in the removable boot file. No local GRUB installation is needed. For `BOOTX64.EFI`, Nix builds GRUB from source with the [Linux](grub/dtconfig.c) and [Windows](grub/dtwindows.c) modules. It embeds the pinned nixpkgs build of iPXE wimboot and a [WinPE launcher](windows/setup.c) cross-compiled with MinGW-w64. The EFI file embeds one supplemental CPIO archive built from [initrd](initrd) with musl. Inspect it with `nix build .#initrds` and `cpio -it < result/disktrove.cpio`. The development shell includes util-linux, udev tools, dosfstools, exfatprogs and mtools. QEMU, OVMF, xorriso and the checksum-pinned Python FATtools wheel are for tests only.
 
-The [exFAT patch](grub/extents.patch) lets GRUB report data runs through its read hook without reading the ISO payload. Only the patched exFAT driver supports this use of a null buffer. Review both contiguous and FAT-chain reads when updating GRUB. [mbmap.c](grub/mbmap.c) exposes `(proc)/multiboot.map` while the assisted menu runs. Each line contains a partition-relative start sector and sector count in 512-byte units. GRUB's `newc` loader passes the map to Linux at boot, so it is absent from the static CPIO archive.
+The [exFAT patch](grub/extents.patch) lets GRUB report data runs through its read hook without reading the ISO payload. Only the patched exFAT driver supports this use of a null buffer. Review both contiguous and FAT-chain reads when updating GRUB. [dtmap.c](grub/dtmap.c) exposes `(proc)/disktrove.map` while the assisted menu runs. Each line contains a partition-relative start sector and sector count in 512-byte units. GRUB's `newc` loader passes the map to Linux at boot, so it is absent from the static CPIO archive.
 
 All UEFI builds use the same GRUB patches, Linux menu and initramfs sources. `BOOTIA32.EFI` combines i386-efi GRUB (`nix build .#ia32Grub`) with the same amd64 helpers as `BOOTX64.EFI`. Set `FIRMWARE=ia32` to run `tests/boot.sh` with QEMU's bundled IA32 firmware on a 64-bit x86 CPU.
 
@@ -233,7 +233,7 @@ The synthetic tests use KVM for x86 and QEMU software emulation for ARM64. For e
 
 To check a fragmented ISO crossing the 4 GiB boundary, use a temporary filesystem that supports sparse files and append `--large` to the `tests/extents.py` command.
 
-The supplemental archive carries static BusyBox, util-linux (`blkid`, `blockdev`) and LVM2 (`dmsetup`) under `/multiboot/bin`. Only Multiboot scripts use this private search path. The static nixpkgs LVM2 package normally installs just the library, so [the build](initrd/default.nix) also builds upstream's `dmsetup.static` target. When updating LVM2, boot NixOS to check that udev still discovers the mapped ISO by label.
+The supplemental archive carries static BusyBox, util-linux (`blkid`, `blockdev`) and LVM2 (`dmsetup`) under `/disktrove/bin`. Only DiskTrove scripts use this private search path. The static nixpkgs LVM2 package normally installs just the library, so [the build](initrd/default.nix) also builds upstream's `dmsetup.static` target. When updating LVM2, boot NixOS to check that udev still discovers the mapped ISO by label.
 
 The installer VM in `nix flake check` extracts the mapping script and tools from the actual CPIO archive. It checks invalid maps, rollback after a conflicting device path, read-only access, noncontiguous ranges and preservation of an existing mapping. The optional Debian test also checks that the installer mounted the mapped ISO read-only before partitioning.
 
@@ -274,4 +274,4 @@ Check the **Build and boot** run in Actions. The release job uploads the seven [
 
 ## Licensing and sources
 
-Multiboot is licensed under [GPL-3.0-or-later](LICENSE). The tagged source includes the local GRUB modules, helper programs and build instructions. `nix build .#sources` produces `result/upstream-sources.tar.gz` with sources for the installer dependencies, GRUB, wimboot, musl, BusyBox and LVM2. The nixpkgs revision pinned in [flake.lock](flake.lock) supplies packaging patches and toolchain definitions.
+DiskTrove is licensed under [GPL-3.0-or-later](LICENSE). The tagged source includes the local GRUB modules, helper programs and build instructions. `nix build .#sources` produces `result/upstream-sources.tar.gz` with sources for the installer dependencies, GRUB, wimboot, musl, BusyBox and LVM2. The nixpkgs revision pinned in [flake.lock](flake.lock) supplies packaging patches and toolchain definitions.

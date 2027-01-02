@@ -18,7 +18,7 @@ func TestHeadlessCommands(t *testing.T) {
 	if err := run([]string{"gui"}); err == nil {
 		t.Fatal("started GUI without a display")
 	}
-	if strings.Contains(usage(), "multiboot gui") != withGUI {
+	if strings.Contains(usage(), "disktrove gui") != withGUI {
 		t.Fatal("help does not match build")
 	}
 }

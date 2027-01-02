@@ -60,7 +60,7 @@ int main(int argc, char **argv)
         while ((status = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
             const char *path = archive_entry_pathname(entry);
             if (!strcmp(path, "init") || !strcmp(path, "./init")) {
-                printf("Multiboot: %s at offset %lld (%s)\n", argv[1],
+                printf("DiskTrove: %s at offset %lld (%s)\n", argv[1],
                        (long long)offset, archive_filter_name(a, 0));
                 return save_init(a, entry) != 0;
             }

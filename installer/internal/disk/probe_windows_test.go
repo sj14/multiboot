@@ -14,7 +14,7 @@ import (
 )
 
 func TestWindowsVHD(t *testing.T) {
-	value := os.Getenv("MULTIBOOT_TEST_DISK")
+	value := os.Getenv("DISKTROVE_TEST_DISK")
 	if value == "" {
 		t.Skip("run tests/windows.ps1 to attach the test VHD")
 	}
@@ -61,7 +61,7 @@ func TestWindowsVHD(t *testing.T) {
 	if err := windows.ReadFile(h, data, &n, nil); err != nil {
 		t.Fatal(err)
 	}
-	const marker = "multiboot-vhd-test"
+	const marker = "disktrove-vhd-test"
 	if int(n) != len(data) || string(data[:len(marker)]) != marker {
 		t.Fatal("first sector does not match the test VHD")
 	}
@@ -84,7 +84,7 @@ func TestRemovableUSB(t *testing.T) {
 }
 
 func TestSystemDiskRefused(t *testing.T) {
-	value := os.Getenv("MULTIBOOT_TEST_SYSTEM_DISK")
+	value := os.Getenv("DISKTROVE_TEST_SYSTEM_DISK")
 	if value == "" {
 		t.Skip("run tests/windows.ps1 to identify the Windows system disk")
 	}

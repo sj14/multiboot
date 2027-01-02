@@ -32,7 +32,7 @@ trap cleanup EXIT
 
 go -C installer test -c -tags bootassets,imagetest -o "$work/installer.test" ./internal/installer
 mkfile -n 1g "$image"
-printf 'multiboot-disposable-image' | dd of="$image" conv=notrunc
+printf 'disktrove-disposable-image' | dd of="$image" conv=notrunc
 
 attach() {
     local node
@@ -49,7 +49,7 @@ attach() {
 }
 run() {
     echo "Testing $1 on $disk"
-    sudo env MULTIBOOT_TEST_DISK="$disk" MULTIBOOT_TEST_IMAGE="$image" MULTIBOOT_TEST_ACTION="$1" \
+    sudo env DISKTROVE_TEST_DISK="$disk" DISKTROVE_TEST_IMAGE="$image" DISKTROVE_TEST_ACTION="$1" \
         "$work/installer.test" -test.v -test.run '^TestMacInstall$'
 }
 

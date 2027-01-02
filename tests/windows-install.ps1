@@ -4,11 +4,11 @@ $ErrorActionPreference = 'Stop'
 $dir = New-Item -ItemType Directory -Path (Join-Path "$env:SystemRoot\Temp" ([guid]::NewGuid()))
 $image = Join-Path $dir.FullName 'install.vhd'
 $script = Join-Path $dir.FullName 'create.txt'
-$oldPath = $env:MULTIBOOT_TEST_VHD
-$oldAction = $env:MULTIBOOT_TEST_ACTION
+$oldPath = $env:DISKTROVE_TEST_VHD
+$oldAction = $env:DISKTROVE_TEST_ACTION
 
 function Test-Operation([string]$Operation) {
-    $env:MULTIBOOT_TEST_ACTION = $Operation
+    $env:DISKTROVE_TEST_ACTION = $Operation
     Write-Host "Testing $Operation"
     go -C installer test -tags 'bootassets,vhdtest' -v -count=1 -timeout 10m -run '^TestWindowsInstall$' ./internal/installer
     if ($LASTEXITCODE -ne 0) { throw "Windows $Operation failed" }
@@ -20,7 +20,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'VHD creation failed' }
     $file = [IO.File]::OpenWrite($image)
     try {
-        $marker = [Text.Encoding]::ASCII.GetBytes('multiboot-disposable-vhd')
+        $marker = [Text.Encoding]::ASCII.GetBytes('disktrove-disposable-vhd')
         $file.Write($marker, 0, $marker.Length)
     } finally {
         $file.Dispose()
@@ -34,13 +34,13 @@ try {
             if ($null -eq $disk.Number -or $disk.Size -ne 1GB -or $disk.IsBoot -or $disk.IsSystem) {
                 throw 'Unexpected test disk'
             }
-            $env:MULTIBOOT_TEST_VHD = "\\.\PhysicalDrive$($disk.Number)"
+            $env:DISKTROVE_TEST_VHD = "\\.\PhysicalDrive$($disk.Number)"
             if ($action -ne 'install') {
                 $parts = @($disk | Get-Partition | Sort-Object Offset)
                 $parts | Format-Table PartitionNumber, Type, Size, IsSystem, IsBoot, IsReadOnly, AccessPaths
                 if ($parts.Count -ne 3) { throw 'Expected three partitions' }
                 $data = $parts[2] | Get-Volume
-                if ($data.FileSystemLabel -ne 'MBDATA' -or $data.FileSystem -ne 'exFAT') {
+                if ($data.FileSystemLabel -ne 'DTDATA' -or $data.FileSystem -ne 'exFAT') {
                     throw 'Missing exFAT data partition'
                 }
                 $sentinel = $data.Path + 'isos\preserve.txt'
@@ -74,8 +74,8 @@ try {
         [IO.File]::Copy($image, $OutputImage)
     }
 } finally {
-    $env:MULTIBOOT_TEST_VHD = $oldPath
-    $env:MULTIBOOT_TEST_ACTION = $oldAction
+    $env:DISKTROVE_TEST_VHD = $oldPath
+    $env:DISKTROVE_TEST_ACTION = $oldAction
     Remove-Item -LiteralPath $script, $image -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $dir.FullName
 }

@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sj14/multiboot/installer/internal/disk"
+	"github.com/sj14/disktrove/installer/internal/disk"
 )
 
 func TestWindowsInstall(t *testing.T) {
-	path := os.Getenv("MULTIBOOT_TEST_VHD")
+	path := os.Getenv("DISKTROVE_TEST_VHD")
 	if path == "" {
 		t.Fatal("run tests/windows-install.ps1")
 	}
@@ -22,7 +22,7 @@ func TestWindowsInstall(t *testing.T) {
 		d.Close()
 		t.Fatal("production installer accepted virtual disk")
 	}
-	action := os.Getenv("MULTIBOOT_TEST_ACTION")
+	action := os.Getenv("DISKTROVE_TEST_ACTION")
 	if action == "busy" {
 		d, err := disk.OpenTestVHD(path, true)
 		if err == nil {

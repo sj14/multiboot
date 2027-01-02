@@ -5,25 +5,25 @@ package.overrideAttrs (old: {
       python3 ${./freebsd}/template.py > $out
     ''} grub-core/commands/freebsd-root.h
     patch -p1 < ${./extents.patch}
-    cp ${./mbconfig.c} grub-core/commands/mbconfig.c
-    cp ${./mbmap.c} grub-core/commands/mbmap.c
-    cp ${./mbmap.h} grub-core/commands/mbmap.h
-    cp ${./mbdvd.c} grub-core/commands/mbdvd.c
-    cp ${./mbwindows.c} grub-core/commands/mbwindows.c
+    cp ${./dtconfig.c} grub-core/commands/dtconfig.c
+    cp ${./dtmap.c} grub-core/commands/dtmap.c
+    cp ${./dtmap.h} grub-core/commands/dtmap.h
+    cp ${./dtdvd.c} grub-core/commands/dtdvd.c
+    cp ${./dtwindows.c} grub-core/commands/dtwindows.c
     cat >> grub-core/Makefile.core.def <<'MODULE'
     module = {
-      name = mbconfig;
-      common = commands/mbconfig.c;
-      common = commands/mbmap.c;
-      x86_64_efi = commands/mbdvd.c;
+      name = dtconfig;
+      common = commands/dtconfig.c;
+      common = commands/dtmap.c;
+      x86_64_efi = commands/dtdvd.c;
       enable = x86_64_efi;
       enable = i386_efi;
       enable = arm64_efi;
       enable = i386_pc;
     };
     module = {
-      name = mbwindows;
-      common = commands/mbwindows.c;
+      name = dtwindows;
+      common = commands/dtwindows.c;
       enable = x86_64_efi;
     };
     MODULE

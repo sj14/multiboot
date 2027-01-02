@@ -10,7 +10,7 @@
 #include <grub/mm.h>
 #include <grub/procfs.h>
 #include <grub/safemath.h>
-#include "mbmap.h"
+#include "dtmap.h"
 #include "freebsd-root.h"
 
 typedef grub_efi_status_t status_t;
@@ -90,17 +90,17 @@ prepare_initrd (int argc, char **argv)
   struct grub_procfs_entry map = { .name = "dvd.map", .get_contents = get_runs };
   struct grub_linux_initrd_context ctx = { 0 };
   char *files[] = {
-    "(memdisk)/multiboot.cpio", "(memdisk)/dvd.cpio",
-    "newc:multiboot/map:(proc)/dvd.map", "newc:multiboot/args:(proc)/dvd.args",
+    "(memdisk)/disktrove.cpio", "(memdisk)/dvd.cpio",
+    "newc:disktrove/map:(proc)/dvd.map", "newc:disktrove/args:(proc)/dvd.args",
     argc == 3 ? argv[2] : 0
   };
-  arguments = grub_xasprintf ("mb.part=%s\n", argv[1]);
+  arguments = grub_xasprintf ("dt.part=%s\n", argv[1]);
   // Reserve a second line only for the dynamic PID 1 experiment.
-  int identify = grub_env_get ("mb_identify") != NULL;
+  int identify = grub_env_get ("dt_identify") != NULL;
   if (arguments && identify)
     {
       char *first = arguments;
-      arguments = grub_xasprintf ("%smb.initrd=%096d\n", first, 0);
+      arguments = grub_xasprintf ("%sdt.initrd=%096d\n", first, 0);
       grub_free (first);
     }
   if (!arguments)
@@ -797,16 +797,16 @@ boot_child (int combined)
           grub_efi_unload_image (image);
           return grub_error (GRUB_ERR_BAD_DEVICE, "Cannot watch EFI initrd: %lx", (unsigned long) status);
         }
-      grub_printf ("Multiboot: waiting for EFI Linux initrd\n");
+      grub_printf ("DiskTrove: waiting for EFI Linux initrd\n");
     }
   status = grub_efi_start_image (image, 0, 0);
   return grub_error (GRUB_ERR_BAD_OS, "DVD loader returned: %lx", (unsigned long) status);
 }
 
-grub_err_t mb_dvd (grub_command_t, int, char **);
+grub_err_t dt_dvd (grub_command_t, int, char **);
 
 grub_err_t
-mb_dvd (grub_command_t cmd, int argc, char **argv)
+dt_dvd (grub_command_t cmd, int argc, char **argv)
 {
   struct sector_map map = { .emit = add_run };
   grub_efi_boot_services_t *bs = grub_efi_system_table->boot_services;
@@ -835,7 +835,7 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
                                     | GRUB_FILE_TYPE_NO_DECOMPRESS);
   if (!file)
     return grub_errno;
-  if (mb_collect (file, &map))
+  if (dt_collect (file, &map))
     goto out;
   // The map is relative to the partition, not the whole USB drive.
   grub_efi_handle_t part = grub_efidisk_get_device_handle (file->device->disk);
@@ -871,7 +871,7 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
     goto out;
   if (combined && !identity)
     {
-      grub_error (GRUB_ERR_BAD_ARGUMENT, "Combined mode requires mb_identify");
+      grub_error (GRUB_ERR_BAD_ARGUMENT, "Combined mode requires dt_identify");
       goto out;
     }
   tail = media.last_block + 1;
@@ -879,7 +879,7 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
     {
       if (prepare_freebsd (argv[1]))
         goto out;
-      grub_printf ("Multiboot: FreeBSD GEOM adapter\n");
+      grub_printf ("DiskTrove: FreeBSD GEOM adapter\n");
     }
   else if (scan.matches)
     {
@@ -887,13 +887,13 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
         {
           if (overlay_file (scan.found[i]))
             goto out;
-          grub_printf ("Multiboot: detected overlay %s\n", scan.found[i]);
+          grub_printf ("DiskTrove: detected overlay %s\n", scan.found[i]);
         }
     }
   else if (target && overlay_file (target))
     goto out;
   media.last_block = tail - 1;
-  grub_printf ("Multiboot: EFI DVD, %lu extents\n", (unsigned long) count);
+  grub_printf ("DiskTrove: EFI DVD, %lu extents\n", (unsigned long) count);
   if (bs->install_multiple_protocol_interfaces (&device, &path_guid, &path, &block_guid, &dvd, NULL))
     {
       grub_error (GRUB_ERR_BAD_DEVICE, "Cannot register EFI DVD");

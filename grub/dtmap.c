@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Expose the selected file's partition-relative sectors to GRUB's newc loader.
-#include "mbmap.h"
+#include "dtmap.h"
 #include <grub/misc.h>
 #include <grub/mm.h>
 #include <grub/partition.h>
 #include <grub/procfs.h>
 
-char *mb_map_path;
+char *dt_map_path;
 
 struct text_map
 {
@@ -60,7 +60,7 @@ collect (grub_disk_addr_t sector, unsigned offset, unsigned length,
 }
 
 grub_err_t
-mb_collect (grub_file_t file, struct sector_map *map)
+dt_collect (grub_file_t file, struct sector_map *map)
 {
   grub_disk_t disk = file->device->disk;
   // Only the patched exFAT driver supports metadata-only reads.
@@ -87,11 +87,11 @@ static char *
 get_map (grub_size_t *size)
 {
   struct text_map map = { .sectors.emit = emit_run };
-  grub_file_t file = grub_file_open (mb_map_path, GRUB_FILE_TYPE_PRINT_BLOCKLIST
+  grub_file_t file = grub_file_open (dt_map_path, GRUB_FILE_TYPE_PRINT_BLOCKLIST
                                     | GRUB_FILE_TYPE_NO_DECOMPRESS);
   if (!file)
     return 0;
-  grub_err_t err = mb_collect (file, &map.sectors);
+  grub_err_t err = dt_collect (file, &map.sectors);
   grub_file_close (file);
   if (err)
     {
@@ -103,7 +103,7 @@ get_map (grub_size_t *size)
 
 }
 
-struct grub_procfs_entry mb_map = {
-  .name = "multiboot.map",
+struct grub_procfs_entry dt_map = {
+  .name = "disktrove.map",
   .get_contents = get_map
 };

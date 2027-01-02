@@ -1,13 +1,13 @@
 { pkgs }:
 pkgs.pkgsCross.mingw-msvcrt-x86_64.stdenv.mkDerivation {
-  name = "multiboot-winpe";
+  name = "disktrove-winpe";
   dontUnpack = true;
   buildPhase = ''
-    $CC -Os -Wall -Wextra -Wl,--no-insert-timestamp ${./setup.c} -o mbsetup.exe -lvirtdisk -lole32
+    $CC -Os -Wall -Wextra -Wl,--no-insert-timestamp ${./setup.c} -o dtsetup.exe -lvirtdisk -lole32
   '';
   installPhase = ''
     mkdir -p $out
-    cp mbsetup.exe $out/
-    printf '%s\r\n' '[LaunchApps]' '%SYSTEMROOT%\System32\wpeinit.exe' '%SYSTEMROOT%\System32\mbsetup.exe' > $out/winpeshl.ini
+    cp dtsetup.exe $out/
+    printf '%s\r\n' '[LaunchApps]' '%SYSTEMROOT%\System32\wpeinit.exe' '%SYSTEMROOT%\System32\dtsetup.exe' > $out/winpeshl.ini
   '';
 }

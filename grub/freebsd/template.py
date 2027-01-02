@@ -18,7 +18,7 @@ for directory in ["dev", "etc", "var/run", "reroot", "lib/geom", "libexec", "bin
 (root / "etc/rc").write_bytes(Path(__file__).with_name("rc").read_bytes())
 for name in files + ["etc/map"]:
     (root / name).touch(mode=0o755)
-subprocess.run(["xorriso", "-as", "mkisofs", "-quiet", "-r", "-V", "MBROOT",
+subprocess.run(["xorriso", "-as", "mkisofs", "-quiet", "-r", "-V", "DTROOT",
                 "-no-pad", "-o", "root.iso", str(root)], check=True)
 image = Path("root.iso").read_bytes()
 

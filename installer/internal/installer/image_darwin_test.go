@@ -10,13 +10,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sj14/multiboot/installer/internal/disk"
+	"github.com/sj14/disktrove/installer/internal/disk"
 	"golang.org/x/sys/unix"
 )
 
 func TestMacInstall(t *testing.T) {
-	path := os.Getenv("MULTIBOOT_TEST_DISK")
-	image, err := filepath.EvalSymlinks(os.Getenv("MULTIBOOT_TEST_IMAGE"))
+	path := os.Getenv("DISKTROVE_TEST_DISK")
+	image, err := filepath.EvalSymlinks(os.Getenv("DISKTROVE_TEST_IMAGE"))
 	if path == "" || err != nil || os.Geteuid() != 0 {
 		t.Fatal("run tests/macos-install.sh")
 	}
@@ -32,7 +32,7 @@ func TestMacInstall(t *testing.T) {
 			t.Fatal("production installer listed virtual disk")
 		}
 	}
-	action := os.Getenv("MULTIBOOT_TEST_ACTION")
+	action := os.Getenv("DISKTROVE_TEST_ACTION")
 	if action == "busy" {
 		d, err := disk.OpenTestImage(path, image, nil)
 		if err == nil {
@@ -71,7 +71,7 @@ func TestMacInstall(t *testing.T) {
 	}
 	if action == "install" {
 		var sector [disk.SectorSize]byte
-		if _, err := d.ReadAt(sector[:], 0); err != nil || !bytes.HasPrefix(sector[:], []byte("multiboot-disposable-image")) {
+		if _, err := d.ReadAt(sector[:], 0); err != nil || !bytes.HasPrefix(sector[:], []byte("disktrove-disposable-image")) {
 			t.Fatalf("expected marked disk image: %v", err)
 		}
 	}

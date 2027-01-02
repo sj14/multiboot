@@ -72,7 +72,7 @@ with tempfile.TemporaryDirectory() as work:
     menu.parent.mkdir(parents=True)
     menu.write_text('if [ "$grub_cpu" != arm64 ]; then terminal_output serial; fi\n'
                     'echo "Start of map"\n'
-                    'cat (proc)/multiboot.map\necho "End of map"\nsleep 10\n')
+                    'cat (proc)/disktrove.map\necho "End of map"\nsleep 10\n')
     Path('tree/payload').write_bytes(os.urandom(256 * 1024))
     run('xorriso', '-as', 'mkisofs', '-quiet', '-R', '-o', 'second.iso', 'tree')
     expected = Path('second.iso').read_bytes()

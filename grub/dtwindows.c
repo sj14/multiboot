@@ -45,8 +45,8 @@ static struct file files[] = {
   { .name = "bootx64.efi", .path = "(loop)/efi/boot/bootx64.efi" },
   { .name = "boot.wim", .path = "(loop)/sources/boot.wim" },
   { .name = "winpeshl.ini", .path = "(memdisk)/winpeshl.ini" },
-  { .name = "mbsetup.exe", .path = "(memdisk)/mbsetup.exe" },
-  { .name = "mbsource.txt" }
+  { .name = "dtsetup.exe", .path = "(memdisk)/dtsetup.exe" },
+  { .name = "dtsource.txt" }
 };
 static struct file root;
 static grub_command_t command;
@@ -209,11 +209,11 @@ out:
   return grub_errno;
 }
 
-GRUB_MOD_INIT (mbwindows)
+GRUB_MOD_INIT (dtwindows)
 {
-  command = grub_register_command ("mbwindows", run_windows, "PARTUUID ISO", "Start Windows PE.");
+  command = grub_register_command ("dtwindows", run_windows, "PARTUUID ISO", "Start Windows PE.");
 }
-GRUB_MOD_FINI (mbwindows)
+GRUB_MOD_FINI (dtwindows)
 {
   grub_unregister_command (command);
 }

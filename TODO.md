@@ -1,4 +1,4 @@
-# Multiboot feature ideas
+# DiskTrove feature ideas
 
 This is an initial brainstorming list inspired by a comparison with Ventoy.
 No feature or release date is committed. We may change, combine, postpone or
@@ -14,10 +14,10 @@ Some items overlap, so adding the estimates would overstate the work.
 | --- | ---: |
 | Omit the `/isos/` prefix from menu entries | < 1 hour |
 | Show image sizes | 1–3 hours |
-| Show the Multiboot version in the boot menu | 1–2 hours |
+| Show the DiskTrove version in the boot menu | 1–2 hours |
 | Open firmware settings on supported UEFI systems | < 1 hour |
 | Sort images alphabetically | 0.5–1 day |
-| Configure a default image, timeout and boot mode via an optional `/multiboot.conf` | 0.5–1 day |
+| Configure a default image, timeout and boot mode via an optional `/disktrove.conf` | 0.5–1 day |
 | Add a graphical GRUB theme | 1–2 days |
 
 ## Verification and installer
@@ -26,10 +26,10 @@ Some items overlap, so adding the estimates would overstate the work.
 | --- | ---: |
 | Verify an ISO against a companion `.sha256` file from the boot menu | 2–5 hours |
 | Verify ISO checksums from the installer CLI | 0.5–1 day |
-| Show the installed Multiboot version in the GUI and CLI | 0.5–1 day |
-| Add `multiboot verify` to check the partition layout and installed BIOS and UEFI boot files | 1–2 days |
+| Show the installed DiskTrove version in the GUI and CLI | 0.5–1 day |
+| Add `disktrove verify` to check the partition layout and installed BIOS and UEFI boot files | 1–2 days |
 | Extend `verify` to check data filesystem health and compare installed and bundled versions | 1–3 days |
-| Add `multiboot inspect` to identify ISO format, architecture, GRUB configuration and likely boot methods | 2–4 days |
+| Add `disktrove inspect` to identify ISO format, architecture, GRUB configuration and likely boot methods | 2–4 days |
 
 Checksum verification can detect copy errors. A checksum stored alongside an
 ISO cannot establish its authenticity on its own. Likewise, `inspect` can

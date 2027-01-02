@@ -13,7 +13,7 @@ import lzma
 scripts = Path(__file__).resolve().parent
 nested_iso = 'Linux/Ubuntu LTS/Live/second image.iso'
 images = ('first.iso', nested_iso, 'unknown.iso', 'windows.Iso')
-empty_menu = 'No ISOs found. Copy .iso files to MBDATA/isos/'
+empty_menu = 'No ISOs found. Copy .iso files to DTDATA/isos/'
 usb_failure = re.compile(rb'BdsDxe: failed to load [^\r\n]*(?:QEMU USB|USB\()[^\r\n]*[\r\n]')
 
 
@@ -76,7 +76,7 @@ def boot_once(expected, marker, native, usb):
                     if marker.encode() in log:
                         if sent:
                             assert b'Return to firmware ' + platform_label in log, log[-1500:]
-                        assert (b'MBDATA/isos/' in log) == (expected is None)
+                        assert (b'DTDATA/isos/' in log) == (expected is None)
                         if native:
                             assert method_selected
                         return log
@@ -150,7 +150,7 @@ def linux(firmware, assisted, *, dvd=False, overlay=False):
             marker = hashlib.file_digest(iso, 'sha256').hexdigest()
     log = boot('linux.ISO', marker, usb=True)
     if dvd:
-        assert b'Multiboot: restoring /init' in log
+        assert b'DiskTrove: restoring /init' in log
         assert (b'expected initrd checked' in log) == overlay
         assert b'EFI DVD, 102 extents' in log
 

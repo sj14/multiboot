@@ -8,7 +8,7 @@ else
     [[ ! -e usb.img ]]
 fi
 truncate -s 128M esp.img
-mkfs.vfat -F32 -n MULTIBOOT esp.img
+mkfs.vfat -F32 -n DISKTROVE esp.img
 mmd -i esp.img ::EFI ::EFI/BOOT
 mcopy -i esp.img "$EFI" ::EFI/BOOT/BOOTX64.EFI
 mcopy -i esp.img "$(dirname "$EFI")/BOOTIA32.EFI" ::EFI/BOOT/BOOTIA32.EFI

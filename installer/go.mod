@@ -1,4 +1,4 @@
-module github.com/sj14/multiboot/installer
+module github.com/sj14/disktrove/installer
 
 go 1.27.4
 

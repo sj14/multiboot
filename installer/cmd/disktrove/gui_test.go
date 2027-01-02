@@ -7,12 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sj14/multiboot/installer/internal/disk"
+	"github.com/sj14/disktrove/installer/internal/disk"
 	ui "go.hasen.dev/shirei"
 )
 
 func TestShireiScreens(t *testing.T) {
-	dir := os.Getenv("MULTIBOOT_SNAPSHOTS")
+	dir := os.Getenv("DISKTROVE_SNAPSHOTS")
 	if dir == "" {
 		dir = t.TempDir()
 	}

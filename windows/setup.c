@@ -10,7 +10,7 @@
 
 static int fail(const char *message, DWORD code)
 {
-    printf("Multiboot: %s (code %lu). Press Enter to exit.\n", message, code);
+    printf("DiskTrove: %s (code %lu). Press Enter to exit.\n", message, code);
     getchar();
     return 1;
 }
@@ -76,7 +76,7 @@ static int run_setup(char drive)
         if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES)
             return fail("Missing install.wim or install.esd", GetLastError());
     }
-    printf("Multiboot: found %s\n", path);
+    printf("DiskTrove: found %s\n", path);
     char setup[] = "?:\\setup.exe";
     setup[0] = drive;
     STARTUPINFOA startup = { .cb = sizeof(startup) };
@@ -94,7 +94,7 @@ static int run_setup(char drive)
 int main(void)
 {
     char uuid[40], iso[MAX_PATH];
-    FILE *source = fopen("X:\\Windows\\System32\\mbsource.txt", "r");
+    FILE *source = fopen("X:\\Windows\\System32\\dtsource.txt", "r");
     if (!source || !fgets(uuid, sizeof(uuid), source) || !fgets(iso, sizeof(iso), source))
         return fail("Cannot read boot selection", 0);
     fclose(source);
@@ -104,7 +104,7 @@ int main(void)
         return fail("Invalid boot selection", 0);
     for (char *p = iso; *p; ++p)
         if (*p == '/') *p = '\\';
-    printf("Multiboot: locating %s\n", iso);
+    printf("DiskTrove: locating %s\n", iso);
     char letter = 0;
     for (int attempt = 0; attempt < 30 && !letter; ++attempt) {
         DWORD drives = GetLogicalDrives();
@@ -131,7 +131,7 @@ int main(void)
     status = GetVirtualDiskPhysicalPath(disk, &length, physical);
     if (status != ERROR_SUCCESS)
         return fail("Cannot identify mounted ISO", status);
-    printf("Multiboot: mounted %ls read-only\n", physical);
+    printf("DiskTrove: mounted %ls read-only\n", physical);
     for (int i = 0; i < 30; ++i) {
         DWORD drives = GetLogicalDrives();
         for (char d = 'A'; d <= 'Z'; ++d) {

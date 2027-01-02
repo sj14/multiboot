@@ -8,16 +8,16 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/sj14/multiboot/installer/internal/disk"
-	"github.com/sj14/multiboot/installer/internal/installer"
+	"github.com/sj14/disktrove/installer/internal/disk"
+	"github.com/sj14/disktrove/installer/internal/installer"
 )
 
 var version = "dev"
 
 func usage() string {
-	s := "Usage: multiboot list | install DISK | update DISK | --help | --version"
+	s := "Usage: disktrove list | install DISK | update DISK | --help | --version"
 	if withGUI {
-		s += "\n       multiboot gui"
+		s += "\n       disktrove gui"
 	}
 	return s
 }
@@ -50,7 +50,7 @@ func run(args []string) error {
 			fmt.Println(usage())
 			return nil
 		case "--version":
-			fmt.Println("Multiboot", version)
+			fmt.Println("DiskTrove", version)
 			return nil
 		case "gui":
 			return runGUI()

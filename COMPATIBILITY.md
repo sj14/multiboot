@@ -95,7 +95,7 @@ Tested `Windows11_Client_x64_de-de_26300_9457.iso` on exFAT with 6 GiB of guest 
 
 - QEMU reached the German Windows 11 language selection. In WinPE, `dism /english /get-wiminfo /wimfile:D:\sources\install.wim` listed the images through index 10 and completed successfully. Drive letters vary. No target disk was attached and no installation was performed.
 - GRUB reads the ISO's UDF filesystem and detects `sources/boot.wim` and `efi/microsoft/boot/bcd`. It requires an x64 EFI loader, `boot/boot.sdi`, `setup.exe` and either `sources/install.wim` or `sources/install.esd`. ESD and other Windows versions remain untested. Split WIMs and standalone PE images are unsupported.
-- The [GRUB module](grub/mbwindows.c) stages the EFI boot files and `boot.wim` in memory. It exposes a flat, read-only view implementing the file operations used by [wimboot](https://ipxe.org/wimboot) 2.9.0. Recheck this interface when upgrading wimboot. No `install.wim` copy is needed in RAM.
+- The [GRUB module](grub/dtwindows.c) stages the EFI boot files and `boot.wim` in memory. It exposes a flat, read-only view implementing the file operations used by [wimboot](https://ipxe.org/wimboot) 2.9.0. Recheck this interface when upgrading wimboot. No `install.wim` copy is needed in RAM.
 - wimboot adds the launch configuration, source PARTUUID and ISO path, and [helper](windows/setup.c) to the in-memory WinPE environment. After `wpeinit`, the helper locates the selected GPT partition, mounts the ISO read-only with Windows Virtual Disk APIs, matches the resulting CD device to its drive letter, checks for installation media and launches Setup. The original ISO is unchanged. The USB data partition itself can still be writable in Windows.
 
 ## How the Linux boot method is selected
@@ -110,24 +110,24 @@ After ISO selection, GRUB marks the first available method as **(recommended)** 
 
 ## Assisted boot
 
-The ISO's menu chooses the kernel, initrd files and boot parameters. GRUB resolves built-in commands before script functions, so the [mbconfig module](grub/mbconfig.c) temporarily registers higher-priority `linux` and `initrd` commands while the menu runs. It delegates to the original commands, adding `rdinit=/multiboot/init`, the data partition UUID, the ISO path and one CPIO archive after the original initrds. It removes the temporary commands on return.
+The ISO's menu chooses the kernel, initrd files and boot parameters. GRUB resolves built-in commands before script functions, so the [dtconfig module](grub/dtconfig.c) temporarily registers higher-priority `linux` and `initrd` commands while the menu runs. It delegates to the original commands, adding `rdinit=/disktrove/init`, the data partition UUID, the ISO path and one CPIO archive after the original initrds. It removes the temporary commands on return.
 
-Assisted and EFI DVD use the same [early init](initrd/early-init). It loads storage drivers, probes partitions by GPT UUID and maps the ISO before the distribution starts device discovery. Assisted leaves the original `/init` intact and executes it directly. Only DVD needs to recover `/init` from the ISO. Both pass `LIVE_MEDIA=/dev/mapper/multiboot` to live-boot and install a udev rule for the already active mapping.
+Assisted and EFI DVD use the same [early init](initrd/early-init). It loads storage drivers, probes partitions by GPT UUID and maps the ISO before the distribution starts device discovery. Assisted leaves the original `/init` intact and executes it directly. Only DVD needs to recover `/init` from the ISO. Both pass `LIVE_MEDIA=/dev/mapper/disktrove` to live-boot and install a udev rule for the already active mapping.
 
-When the ISO loads its initrd, [GRUB](grub/mbmap.c) walks the exFAT allocation metadata and combines adjacent runs. It adds the resulting sector map as `/multiboot/map` in the initramfs. An exFAT volume marked dirty, a file with uninitialized data, or a map exceeding the 4 MiB buffer prevents assisted boot. The map is valid only while the file stays in place. Eject the drive cleanly after copying and leave it connected throughout boot.
+When the ISO loads its initrd, [GRUB](grub/dtmap.c) walks the exFAT allocation metadata and combines adjacent runs. It adds the resulting sector map as `/disktrove/map` in the initramfs. An exFAT volume marked dirty, a file with uninitialized data, or a map exceeding the 4 MiB buffer prevents assisted boot. The map is valid only while the file stays in place. Eject the drive cleanly after copying and leave it connected throughout boot.
 
-Setup waits up to 30 seconds for the selected partition by PARTUUID. The [mapping script](initrd/mapper.sh) checks sector ranges against the partition size, makes the partition read-only with `blockdev` and activates a read-only linear mapping with `dmsetup`. It verifies device identity, size and read-only state at `/dev/mapper/multiboot`. If verification fails it requests removal of the new mapping.
+Setup waits up to 30 seconds for the selected partition by PARTUUID. The [mapping script](initrd/mapper.sh) checks sector ranges against the partition size, makes the partition read-only with `blockdev` and activates a read-only linear mapping with `dmsetup`. It verifies device identity, size and read-only state at `/dev/mapper/disktrove`. If verification fails it requests removal of the new mapping.
 
 For Debian Netinst, GRUB adds the ISO's own `md-modules` installer package to the initramfs. The [Debian script](initrd/debian.sh) loads the matching `dm-mod` module and registers a temporary udev rule identifying the mapping as optical media. Debian's `cdrom-detect` then mounts the ISO at `/cdrom` and configures the offline package source. This requires a unique matching package under `/pool/main/l/linux*`, XZ compression and udev support.
 
 ## Diagnosing assisted boot
 
-The early init prints progress to the console. If mapping fails, reboot and try Native. For a shell trace, edit the ISO's GRUB entry with **e**, add `mb.debug` to the `linux` line before `---`, and boot with **Ctrl+X**. Assisted writes diagnostics to `/run/multiboot.log` in the initramfs. The distribution may replace `/run` during startup.
+The early init prints progress to the console. If mapping fails, reboot and try Native. For a shell trace, edit the ISO's GRUB entry with **e**, add `dt.debug` to the `linux` line before `---`, and boot with **Ctrl+X**. Assisted writes diagnostics to `/run/disktrove.log` in the initramfs. The distribution may replace `/run` during startup.
 
 ## Limits
 
 - Assisted mode targets GRUB menus using `linux` and `initrd`. Other loaders, an existing `rdinit=`, unusual paths or missing initrd tools can prevent a boot. Native mode depends on the ISO's own support.
-- Both mapped methods require early access to storage drivers and kernel Device Mapper support. Multiboot supplies its own shell, `blkid`, `blockdev` and `dmsetup`. The ISO still provides `modprobe` when needed, and Debian Netinst provides `ar`. If Device Mapper is unavailable, try Native with **n**.
+- Both mapped methods require early access to storage drivers and kernel Device Mapper support. DiskTrove supplies its own shell, `blkid`, `blockdev` and `dmsetup`. The ISO still provides `modprobe` when needed, and Debian Netinst provides `ar`. If Device Mapper is unavailable, try Native with **n**.
 - Verify the ISO before copying. Use cleanly unmounted media, avoid duplicate partition UUIDs and keep the drive connected and read-only during assisted boot.
 - Both tested Ubuntu Server menus emit a `grub_platform` command error from the ISO's own configuration. Both reached the installer language selection on exFAT.
 

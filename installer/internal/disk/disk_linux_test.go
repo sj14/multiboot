@@ -3,7 +3,7 @@ package disk
 import "testing"
 
 func TestUsage(t *testing.T) {
-	mounts := `32 20 8:3 / /mnt rw shared:1 - exfat /dev/disk/by-label/MBDATA rw
+	mounts := `32 20 8:3 / /mnt rw shared:1 - exfat /dev/disk/by-label/DTDATA rw
 33 20 0:42 / /home rw - btrfs /dev/sdb1 rw`
 	swaps := "Filename Type Size Used Priority\n/dev/sdc2 partition 1024 0 -1\n"
 	used, err := parseUsage(mounts, swaps)
