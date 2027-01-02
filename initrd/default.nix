@@ -1,4 +1,4 @@
-{ pkgs, static ? pkgs.pkgsStatic }:
+{ pkgs, readInit ? null, static ? pkgs.pkgsStatic }:
 let
   dmsetup = static.lvm2.overrideAttrs {
     postBuild = ''
@@ -17,7 +17,7 @@ let
     installPhase = "install -Dm755 init $out/bin/init";
   };
 in
-pkgs.runCommand "multiboot-initrds" { nativeBuildInputs = [ pkgs.cpio ]; } ''
+pkgs.runCommand "multiboot-initrds" { nativeBuildInputs = [ pkgs.cpio ]; } (''
   mkdir -p $out multiboot/bin
   install -m755 -t multiboot/bin ${static.busybox}/bin/busybox \
     ${static.util-linuxMinimal.bin}/bin/{blkid,blockdev} ${dmsetup}/bin/dmsetup
@@ -31,13 +31,9 @@ pkgs.runCommand "multiboot-initrds" { nativeBuildInputs = [ pkgs.cpio ]; } ''
   find multiboot -exec touch -h -d @1 {} +
   find ./multiboot | sort | cpio --quiet --reproducible --owner=0:0 -o -H newc > $out/multiboot.cpio
 
-  # Only the EFI DVD path boots without rdinit=/multiboot/init.
-  mkdir -p conf/conf.d usr/lib/udev/rules.d usr/lib/debian-installer-startup.d etc/systemd/system-generators
-  cp ${./register} conf/conf.d/multiboot
-  cp ${./rules} usr/lib/udev/rules.d/91-multiboot.rules
-  install -m755 ${./partition} multiboot/partition
-  install -m755 ${./generator} etc/systemd/system-generators/multiboot
-  ln -s /multiboot/setup usr/lib/debian-installer-startup.d/S12multiboot
-  find conf usr etc multiboot/partition -exec touch -h -d @1 {} +
-  find conf usr etc multiboot/partition | sort | cpio --quiet --reproducible --owner=0:0 -o -H newc > $out/dvd.cpio
-''
+'' + pkgs.lib.optionalString (readInit != null) ''
+  install -m755 ${./early-init} init
+  install -m755 ${readInit}/bin/read-init multiboot/read-init
+  touch -d @1 init multiboot/read-init
+  printf '%s\n' init multiboot/read-init | cpio --quiet --reproducible --owner=0:0 -o -H newc > $out/dvd.cpio
+'')

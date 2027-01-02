@@ -4,10 +4,16 @@ set -euo pipefail
 windows=false
 debian=false
 options=()
-dvd=false
+method=
 if [[ ${1:-} == --dvd ]]; then
     [[ ${FIRMWARE:-uefi} == uefi ]] || { echo 'EFI DVD requires x86-64 UEFI.' >&2; exit 1; }
-    dvd=true
+    method=d
+    shift
+elif [[ ${1:-} == --assisted ]]; then
+    method=a
+    shift
+elif [[ ${1:-} == --native ]]; then
+    method=n
     shift
 fi
 if [[ ${1:-} == --windows ]]; then
@@ -56,11 +62,11 @@ echo "USB prepared in $SECONDS s"
 # Send Enter at the Multiboot and distribution menus, then capture the display.
 {
     sleep 12
-    if $dvd; then
-        echo 'sendkey d'
-        sleep 2
-    fi
     echo 'sendkey ret'
+    if [[ -n $method ]]; then
+        sleep 1
+        echo "sendkey $method"
+    fi
     if ! $windows; then
         sleep 12
         if [[ ${TEST_SECOND_ENTRY:-} == yes ]]; then

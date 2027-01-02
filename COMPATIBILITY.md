@@ -20,7 +20,7 @@ The following boot tests use QEMU x86-64, a single emulated USB drive, no networ
 
 ## UEFI (OVMF)
 
-The table records UEFI tests. Debian Live was retested on exFAT with the three-partition drive.
+The table records UEFI tests. With the method menu, selecting **Assisted** on Debian Live and **Native** on Arch Linux reached their respective live shells.
 
 | Image | exFAT | Boot method |
 | --- | --- | --- |
@@ -35,9 +35,9 @@ The table records UEFI tests. Debian Live was retested on exFAT with the three-p
 
 The separate [offline installation test](tests/debian.py) installed Debian 13.8.0 Netinst amd64 onto a blank virtual disk under UEFI and reached the installed system's login prompt with the USB drive removed. It uses a temporary copy with a serial text installer menu and automated answers. The graphical boot test uses the original ISO.
 
-## Linux via EFI DVD (experimental, x86-64 OVMF)
+## Linux via EFI DVD (x86-64 OVMF)
 
-Press **d** before choosing the ISO. This path boots the ISO's EFI loader and supplies the Linux mapping through `LoadFile2` or a virtual replacement of `/images/pxeboot/initrd.img`. The tests used QEMU/KVM, emulated USB, exFAT, no internal disk and no network. Physical firmware and installation to disk remain untested with this method.
+Select the ISO, then **EFI DVD** (**d**). The combined method uses both virtual initramfs files and the EFI `LoadFile2` protocol. It maps the original ISO read-only before restoring the distribution’s `/init`. The results below include QEMU/KVM tests of the combined prototype with original menus. Alpine and Debian Live also reached login and the live shell respectively using the three-second default in the regular build. Physical firmware and installation to disk remain unverified for this method.
 
 | ISO | Result |
 | --- | --- |
@@ -47,8 +47,8 @@ Press **d** before choosing the ISO. This path boots the ISO's EFI loader and su
 | Debian 13.8.0 Netinst amd64 | Graphical installer passed media detection and reached network hardware detection |
 | Arch Linux 2026.12.01 x86_64 | Live root shell |
 | NixOS Minimal 27.05pre1153835.c4761e97a7a1 | Live user shell |
-| Fedora Server 45-1.4 Netinst x86_64 | Graphical installer language selection via the default media-test entry (virtual initrd replacement) |
-| Alpine Standard 3.25.1 x86_64 | Failed: the supplement arrived, but setup did not run automatically and the initramfs lacks `dm_mod` |
+| Fedora Server 45-1.4 Netinst x86_64 | Graphical installer language selection (virtual initrd replacement) |
+| Alpine Standard 3.25.1 x86_64 | Login with Device Mapper from modloop |
 
 ## Legacy BIOS (SeaBIOS)
 
@@ -89,9 +89,11 @@ Tested `Windows11_Client_x64_de-de_26300_9457.iso` on exFAT with 6 GiB of guest 
 
 [GRUB](grub.cfg) checks for menu files inside the selected ISO. The checksums above identify the test inputs. Neither checksums nor release identifiers participate in boot selection.
 
-1. If `/boot/grub/grub.cfg` or `/EFI/BOOT/grub.cfg` exists, use the first one found for assisted boot. This requires a GPT partition UUID and a simple filename as described in the [README](README.md).
-2. Press Esc during the three-second prompt to skip the extension. Native mode exports `iso_path` and loads `/boot/grub/loopback.cfg` if present, otherwise the standard menu. Images with only a loopback menu always use native mode.
-3. If none of these files exists, the image is reported as unsupported. After Linux takes over, changing boot methods requires a reboot.
+After ISO selection, GRUB starts the first available method after three seconds. Use the arrow keys and Enter or a shortcut to override it. Once Linux takes over, reboot to change methods.
+
+1. **EFI DVD (d)** requires x86-64 UEFI and an EFI loader or El Torito boot record. A boot record alone does not guarantee a compatible EFI loader. The initramfs needs storage and ISO 9660 support. A loader that transforms or combines archives can prevent `/init` recovery.
+2. **Assisted (a)** uses `/boot/grub/grub.cfg` or `/EFI/BOOT/grub.cfg`. Both mapped methods require exFAT, a GPT partition UUID and a simple filename as described in the [README](README.md).
+3. **Native (n)** exports `iso_path` and loads `/boot/grub/loopback.cfg` if present, otherwise the standard menu. Without a GRUB menu, Native EFI can start a detected DVD without the Linux supplement.
 
 ## Assisted boot
 
@@ -112,8 +114,8 @@ The worker prints progress and the failed step to the console. In an early shell
 ## Limits
 
 - Assisted mode targets GRUB menus using `linux` and `initrd`. Other loaders, an existing `rdinit=`, unusual paths or missing initrd tools can prevent a boot. Native mode depends on the ISO's own support.
-- Assisted boot requires device discovery via `/dev/disk/by-partuuid` and kernel Device Mapper support. Multiboot supplies its own shell, `blkid`, `blockdev` and `dmsetup`. The ISO still provides `modprobe` when needed, and Debian Netinst provides `ar` and `udevadm`. If Device Mapper is unavailable, try native boot with Esc.
+- Assisted boot requires device discovery via `/dev/disk/by-partuuid` and kernel Device Mapper support. Multiboot supplies its own shell, `blkid`, `blockdev` and `dmsetup`. The ISO still provides `modprobe` when needed, and Debian Netinst provides `ar` and `udevadm`. If Device Mapper is unavailable, try Native with **n**.
 - Verify the ISO before copying. Use cleanly unmounted media, avoid duplicate partition UUIDs and keep the drive connected and read-only during assisted boot.
 - Both tested Ubuntu Server menus emit a `grub_platform` command error from the ISO's own configuration. Both reached the installer language selection on exFAT.
 
-Synthetic tests check menu selection, Esc, addition, replacement, removal, unsupported images, and byte-for-byte reconstruction of contiguous and fragmented exFAT files. They also check rejection of dirty volumes and incomplete files. Live boots are checked separately.
+Synthetic tests check menu selection, Native override, addition, replacement, removal, unsupported images, and byte-for-byte reconstruction of contiguous and fragmented exFAT files. They also check rejection of dirty volumes and incomplete files. Live boots are checked separately.

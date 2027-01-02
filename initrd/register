@@ -1,4 +1,0 @@
-if [ -f /multiboot/args ]; then
-    /multiboot/bin/mkdir -p /scripts/init-premount
-    echo 'if /multiboot/setup; then export LIVE_MEDIA=/dev/mapper/multiboot; fi' >> /scripts/init-premount/ORDER
-fi

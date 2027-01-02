@@ -1,1 +1,0 @@
-ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", TEST=="/hooks/archiso", TEST=="/multiboot/args", RUN+="/multiboot/partition"

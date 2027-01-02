@@ -147,7 +147,7 @@ Keep the GRUB sector map, Debian hooks and integration tests. Let the distributi
 
 ## Virtual DVD (experimental)
 
-On x86-64 UEFI, `grub/linux.cfg` tries `mbdvd` for exFAT images with `/efi/boot/bootx64.efi` when neither Windows Setup nor a GRUB menu matched. The firmware must recognize the ISO's El Torito EFI partition. The loader must finish reading the DVD before `ExitBootServices()`.
+On x86-64 UEFI, `grub/linux.cfg` offers EFI DVD first for eligible exFAT images after the Windows and FreeBSD checks. The firmware must recognize the ISO's El Torito EFI partition. The loader must finish reading the DVD before `ExitBootServices()`.
 
 `grub/mbmap.c` walks the exFAT cluster chain once. Linux uses the text map; `grub/mbdvd.c` stores pairs of logical and partition-relative sector offsets. Each read translates 2048-byte DVD blocks into 512-byte sectors on the partition's EFI Block I/O handle and splits requests at extent boundaries. The DVD is read-only. The prototype requires 512-byte source blocks and at most 512-byte I/O alignment.
 
@@ -165,79 +165,17 @@ Run `nix develop -c python3 -Wignore::SyntaxWarning tests/freebsd.py /absolute/p
 
 ### Linux via EFI DVD
 
-The **d** submenu calls `mbdvd` with the partition UUID and ISO path. GRUB builds a supplemental initrd from `multiboot.cpio`, `dvd.cpio`, the extent table and the two arguments. Debian Netinst also needs its kernel's `md-modules` package. The ISO loader controls the boot menu and kernel command line.
+After ISO selection, `grub/linux.cfg` opens a three-second method menu. `grub/dvd.cfg` sets `mb_identify=yes` and calls `mbdvd` with `--overlay=combined`. Assisted and Native are independent choices because GRUB cannot retry after the kernel takes over.
 
-By default, while the child image runs, GRUB observes new Linux initrd `LoadFile2` interfaces. It temporarily replaces the provider's callback, requests the original archive at its exact size and appends the aligned supplement. Passing the enlarged size to the provider failed on Debian and Ubuntu 24.04. The callback is restored after a successful read or, if still registered, when the child returns. This requires a writable protocol interface and a loader using the Linux EFI initrd device path.
+GRUB supplies `multiboot.cpio`, `dvd.cpio`, the extent table, partition UUID and ISO path. The virtual DVD redirects matching primary ISO 9660 records to the original archive plus the supplement. Joliet, UDF and separate El Torito FAT copies remain unchanged. The ISO loader controls the boot menu and kernel command line.
 
-For images containing `/images/pxeboot/initrd.img`, the menu passes `--overlay=/images/pxeboot/initrd.img` to `mbdvd`. The virtual DVD redirects that directory entry to extra blocks at the end of the device. Reads there use the original initrd sectors, zero padding and the supplemental cpio. Linux maps only the original ISO. This requires the loader to read the primary ISO 9660 tree and accept blocks beyond the original volume size. The path is configurable (absolute, up to 87 bytes, simple names matching the primary tree ignoring case and optional `;1` and trailing dot). Only single extents, 2048-byte blocks and directories up to 1 MiB are supported. Joliet and UDF trees remain unchanged.
-
-After EFI boot services end, the initramfs maps the ISO read-only. The entry points are initramfs-tools premount ordering, an archiso partition uevent, a systemd generator and Debian Installer startup. The ordinary assisted path still uses `rdinit` and excludes `dvd.cpio`.
-
-`tests/check.py` exercises both methods with a separate GRUB on an El Torito image with 102 extents. The guest verifies the read-only devices and hashes the entire mapping for comparison with the host file. For a live test use `nix develop -c tests/live.sh --dvd /absolute/path/image.iso` or add `--debian-netinst` after `--dvd`. Check the screenshot against [the compatibility results](COMPATIBILITY.md).
-
-#### Dynamic initramfs experiment (VM only)
-
-In `nix develop`, use trusted x86-64 images and allow enough time for each installer:
-
-```sh
-BOOT_SECONDS=145 tests/early.sh --dynamic /path/alpine.iso /path/fedora.iso /path/debian.iso /path/ubuntu.iso /path/arch.iso
-```
-
-The test builds one EFI application, prints its SHA-256 and reuses it for each emulated USB drive. Each drive has one ISO at `/isos/live.iso`. Inspect each `screen.ppm`: the serial assertions establish early mapping and init recovery, not the final boot result.
-
-GRUB supplies the same early `/init` to each guest. For Alpine it reads `dm-mod.ko` from `/boot/modloop-lts` via `squash4` before the kernel starts. With `mb_identify` set, the LoadFile2 callback records the original byte count and SHA-256 in a reserved second line of `/multiboot/args` before appending the supplement. PID 1 mounts the mapped ISO read-only, finds regular files of that size and accepts the first matching digest. Identical copies are interchangeable. The overlay bypasses LoadFile2 and explicitly selects the file redirected by `overlay_initrd()`.
-
-`tests/read-init.c` uses static libarchive to skip uncompressed newc prefixes and stream the main archive up to `init`. It saves a regular file or symlink, then the wrapper unmounts the ISO, restores `/init` and executes it. This requires an ISO 9660 driver and working storage drivers in the guest initramfs. The ISO and full uncompressed archive never need to be copied into an extra RAM buffer.
-
-One EFI binary under QEMU/KVM and OVMF reached:
-
-| ISO | Main archive | Screen |
-| --- | --- | --- |
-| Alpine Standard 3.25.1 | gzip | Login |
-| Fedora Server 45 Netinst | xz | Graphical installer language selection |
-| Debian Live 13.8 Standard | newc prefix + zstd | Live shell |
-| Ubuntu Server 24.04.5 and 26.04.1 | newc prefix + zstd | Installer language selection |
-| Arch Linux 2026.12.01 | newc prefix + xz | Root shell |
-
-The digest matched independent host measurements for Debian Live, Alpine and NixOS Minimal. On NixOS it selected the 6.18.71 archive alongside a 7.4 alternative and reached the live shell. Writing the early Device Mapper rule after unpacking preserves the NixOS `/etc/udev/rules.d` symlink and its distribution rules.
-
-To exercise a second overlay layout, run `TEST_OVERLAY=/casper/initrd BOOT_SECONDS=145 tests/early.sh --dynamic /path/ubuntu.iso`. This replaces the Fedora path for this test only and requires the guest to confirm the overlay path. Ubuntu Server 24.04.5 reached installer language selection.
-
-To test automatic overlay selection on trusted images:
-
-```sh
-TEST_OVERLAY=auto BOOT_SECONDS=145 tests/early.sh --dynamic /path/fedora.iso /path/ubuntu.iso
-```
-
-`--overlay=auto` scans the primary ISO 9660 directory tree for file names beginning with `initrd` or `initramfs` and checks the first sector for newc, gzip, xz, zstd or LZ4 magic. The scan allows eight directory levels including root, 4096 sector reads and up to 32 matching entries. The existing overlay path limits still apply. If any target fails validation, GRUB stops before registering the DVD. Compression alone cannot prove that a file contains `/init`. Keep this mode opt-in.
+The overlay scanner searches the primary ISO 9660 directory tree for file names beginning with `initrd` or `initramfs` or ending in `-initrd` or `_initrd` and checks the first sector for newc, gzip, xz, zstd or LZ4 magic. The scan allows eight directory levels including root, 4096 sector reads and up to 32 matching entries. Only single extents, absolute paths up to 87 bytes, 2048-byte blocks and directories up to 1 MiB are supported. If any target fails validation, GRUB stops before registering the DVD. Compression alone cannot prove that a file contains `/init`.
 
 Each matching directory entry gets a separate virtual range, including aliases in the same sector. All ranges share the supplement in memory. Reads substitute the selected archive's path in the identity field. Early init mounts the primary tree with `norock,nojoliet` so it can resolve that name even when Rock Ridge supplies a different spelling. This assumes the loader selects one matching initramfs per boot.
 
-Fedora Server 45 and Ubuntu Server 24.04.5 reached installer language selection. Debian Live 13.8 reached the live shell with four overlays, selecting the versioned alias. Debian Netinst 13.8 used three overlays and the Device Mapper package from the ISO. Verify both original menu choices separately:
+In directories without a recognized initramfs, the scanner groups two to eight files of 4–512 MiB. It looks for the x86 boot signature and `HdrS` alongside exactly one supported archive, regardless of either filename. It probes at most 32 additional first sectors (64 KiB) per ISO within the existing scan budget. This is a heuristic: an unrelated compressed file can match, and archives in separate directories can be missed.
 
-```sh
-TEST_OVERLAY=auto EXPECTED_OVERLAY=/install.amd/gtk/initrd.gz tests/early.sh --dynamic /path/netinst.iso
-TEST_OVERLAY=auto TEST_SECOND_ENTRY=yes EXPECTED_OVERLAY=/install.amd/initrd.gz tests/early.sh --dynamic /path/netinst.iso
-```
-
-Both entries reached language selection, respectively in graphical and text mode. These tests check the selected archive against the boot log; inspect the screenshots separately.
-
-The scanner also accepts names ending in `-initrd` or `_initrd` after removing ISO version and trailing dot. Ubuntu Server 24.04.5 exposes both kernel choices in the primary tree:
-
-```sh
-TEST_OVERLAY=auto EXPECTED_OVERLAY=/casper/initrd BOOT_SECONDS=145 tests/early.sh --dynamic /path/ubuntu.iso
-TEST_OVERLAY=auto TEST_SECOND_ENTRY=yes EXPECTED_OVERLAY=/casper/hwe_initrd BOOT_SECONDS=145 tests/early.sh --dynamic /path/ubuntu.iso
-```
-
-Both selections restored `/init` from the expected archive. The HWE installer reached language selection. Additional QEMU tests with automatic overlays reached Alpine 3.25.1 login (still needs `dm-mod.ko` from modloop), the NixOS Minimal shell (two candidates, 6.18.71 selected), and Ubuntu Server 26.04.1 language selection. Ubuntu Mini 26.04 restored `/init` and waited for networking.
-
-Keep LoadFile2 available. On Arch `ARCH_202612`, GRUB detected `/arch/boot/x86_64/initramfs_linux.img`, but the kernel never ran the supplemental init and media discovery failed. The El Torito FAT image contains a separate 85557704-byte `arch/boot/x86_64/initramfs-linux.img`. Patching ISO 9660 records cannot redirect reads of that copy. The same ISO reached the root shell with the default dynamic LoadFile2 test. A successful scan alone cannot select the boot method.
-
-### Combined EFI experiment
-
-```sh
-TEST_OVERLAY=combined BOOT_SECONDS=145 tests/early.sh --dynamic /path/ubuntu.iso /path/arch.iso /path/fedora.iso
-```
+GRUB looks for a unique `dm-mod.ko` or `dm-mod.ko.xz` in `/lib/modules`, `/usr/lib/modules` or a `/boot/modloop-*` module image, or an amd64 `md-modules` udeb in the Linux package pool. Multiple sources disable supplementation. GRUB supplies the candidate before boot; PID 1 first tries the guest's own drivers and loads the supplement only if the kernel lacks Device Mapper. The udeb extractor uses the running kernel release. Debian Installer still needs its media rule. The modloop and udeb cases were verified in QEMU; loose module trees and XZ-compressed loose modules remain unverified.
 
 `--overlay=combined` requires `mb_identify=yes`. It installs the LoadFile2 observer even when the automatic scan finds overlays. A successful scan with no matches leaves just LoadFile2 active. Invalid layouts and scan errors still abort before DVD registration.
 
@@ -247,64 +185,21 @@ The guest's `expected initrd` line identifies the route:
 - `checked /path`: LoadFile2 returned a buffer ending in the complete supplement, including a known overlay identity. The callback changes only the diagnostic tag and returns the actual size. The size query reserves space for a possible second supplement.
 - SHA-256 and byte count: the callback appended the supplement. Recovery needs an exact file match on the original ISO.
 
-One EFI binary reached Ubuntu Server 24.04.5 language selection (`checked`), the Arch root shell (SHA-256) and Fedora Server 45 language selection (`overlay`). A separate Debian Netinst 13.8 run with `TEST_SECOND_ENTRY=yes EXPECTED_OVERLAY=/install.amd/initrd.gz` reached the text installer (`checked`).
+Keep LoadFile2 available. On Arch `ARCH_202612`, GRUB detected `/arch/boot/x86_64/initramfs_linux.img`, but the kernel never ran the supplemental init and media discovery failed. The El Torito FAT image contains a separate 85557704-byte `arch/boot/x86_64/initramfs-linux.img`. Patching ISO 9660 records cannot redirect reads of that copy. The same ISO reached the root shell with the default dynamic LoadFile2 test. A successful scan alone cannot select the boot method.
+
+One EFI binary reached Ubuntu Server 24.04.5 language selection (`checked`), the Arch root shell (SHA-256) and Fedora Server 45 language selection (`overlay`). A separate Debian Netinst 13.8 run with `TEST_SECOND_ENTRY=yes` reached the text installer (`checked`).
 
 Only a final, intact supplement is recognized. A loader that appends more archives after the overlay or transforms the buffer can still defeat identification and recovery. Use trusted test images only.
 
-### Combined mode compatibility and hook removal
-
 The QEMU/KVM matrix used original x86-64 menus. In addition to the three routes above, `checked` reached Alpine 3.25.1 login, Debian Live 13.8 and NixOS Minimal 27.05 shells, Ubuntu Server 24.04.5 HWE and 26.04.1 language selection, and Ubuntu Mini 26.04 network discovery (no NIC). FireISO 2.0.0 reached its desktop via automatic `overlay` despite two preceding microcode files.
 
-In directories without a recognized initramfs, the scanner groups two to eight files of 4–512 MiB. It looks for the x86 boot signature and `HdrS` alongside exactly one supported archive, regardless of either filename. It probes at most 32 additional first sectors (64 KiB) per ISO within the existing scan budget. This is a heuristic: an unrelated compressed file can match, and archives in separate directories can be missed.
-
-The dynamic GRUB test looks for a unique `dm-mod.ko` or `dm-mod.ko.xz` in `/lib/modules`, `/usr/lib/modules` or a `/boot/modloop-*` module image, or an amd64 `md-modules` udeb in the Linux package pool. Multiple sources disable supplementation. GRUB supplies the candidate before boot; PID 1 first tries the guest's own drivers and loads the supplement only if the kernel lacks Device Mapper. The udeb extractor uses the running kernel release. Debian Installer still needs its media rule. The modloop and udeb cases were verified in QEMU; loose module trees and XZ-compressed loose modules remain unverified.
-
-```sh
-export TEST_OVERLAY=combined
-EXPECTED_OVERLAY=/fireiso/boot/x86_64/fireiso.img tests/early.sh --dynamic /path/fireiso.iso
-EXPECTED_MODULE=dm-mod.ko tests/early.sh --dynamic /path/alpine.iso
-EXPECTED_MODULE=md.udeb tests/early.sh --dynamic --debian-netinst /path/netinst.iso
-```
-
-For Debian Netinst 13.8, check **Detect network hardware** in both screenshots. Language selection alone missed a media discovery failure: the installer mounts a new `/run` before starting udev, hiding early rules there.
-
-```sh
-TEST_OVERLAY=combined tests/early.sh --dynamic --debian-netinst /path/netinst.iso
-TEST_OVERLAY=combined TEST_SECOND_ENTRY=yes tests/early.sh --dynamic --debian-netinst /path/netinst.iso
-```
-
-The combined path boots without the explicit Fedora path, `initrd/register`, `initrd/generator`, Arch's `rules` and `partition`, or Debian's S12 startup link. Keep these for the existing DVD path until it is replaced. Assisted and native boot still serve other firmware and fallback paths.
+`initrd/early-init` runs as PID 1. It probes storage by partition UUID, uses the same read-only mapper and Debian helper as Assisted, and mounts the ISO. `initrd/read-init.c` uses static libarchive to skip microcode prefixes and recover a regular `/init` or symlink. A missing match or failed recovery stops with a reboot hint. Only boot trusted images.
 
 Negative controls: removing `LIVE_MEDIA` left Debian Live unable to find its filesystem. Omitting the Device Mapper coldplug rule left Fedora waiting for stage 2. Without their respective module supplements, Alpine and Debian Installer failed to open `/dev/mapper/control`. Debian Installer also needs the `ID_CDROM` rule for media discovery.
 
-This is a test-only configuration. Hashing reads the selected file once more. A loader that combines separate files or transforms the archive can produce bytes absent from the ISO. Recovery then stops without guessing. A failed recovery after replacing `/init` cannot fall back to the original init in that boot attempt.
+`tests/check.py` boots a separate GRUB from an El Torito image with 102 extents. It verifies both the callback and overlay routes, restores the original init, checks both devices are read-only and hashes the entire mapping.
 
-Keep GRUB for now: it already supplies exFAT, ISO 9660, SquashFS, loopback and EFI chainloading. A standalone EFI manager launching the same child loader would still need to identify the selected archive and solve Linux storage discovery after `ExitBootServices()`. Revisit that choice if firmware compatibility, the cost of maintaining GRUB patches or independent UI requirements justify replacing those facilities.
-
-#### Host-prepared PID 1 experiment (VM only)
-
-Use a trusted ISO. Run one command at a time: `tests/live.sh` sends keys on a fixed schedule and can miss the menus under load. The test builds a temporary x86-64 EFI application specific to that ISO. It copies the original initramfs entry `init` (including symlinks) into a replacement supplement as `init.original`. For Alpine it also extracts the matching Device Mapper module from the modloop. The ISO and regular boot assets remain unchanged.
-
-```sh
-nix develop
-tests/early.sh /path/alpine.iso boot/initramfs-lts boot/modloop-lts
-tests/early.sh /path/fedora.iso images/pxeboot/initrd.img
-tests/early.sh /path/debian.iso live/initrd.img
-tests/early.sh /path/ubuntu.iso casper/initrd
-```
-
-The script checks serial markers for PID 1 and successful mapping. Inspect `screen.ppm` separately. QEMU/KVM with OVMF and USB reached login on Alpine Standard 3.25.1, the live shell on Debian Live 13.8 Standard and installer language selection on Fedora Server 45 Netinst and Ubuntu Server 24.04.5.
-
-`tests/early-init` loads USB storage drivers, probes partitions by GPT UUID without udev, creates the read-only mapping, restores `/init` and executes it as PID 1. Fedora needed a udev rule for an already active mapping during coldplug. Debian needed `LIVE_MEDIA` in the inherited environment. Without these, early mapping succeeded but media discovery failed.
-
-The test assumes the VM's controller, a working distribution `modprobe` and an explicitly selected archive. It does not discover the bootloader's chosen initrd at runtime. The host skips leading uncompressed newc archives before extracting `init`; other archive layouts and multiple kernel choices remain untested.
-
-#### Diagnosing missing boot media
-
-In the early shell, check `ls /multiboot`, `cat /run/multiboot.log` and `cat /proc/cmdline` before running setup manually. A missing supplement and a missing startup hook require different fixes.
-
-* Fedora Server 45-1.4 Netinst: in the ISO menu, edit **Install Fedora 45**, append `rd.break=initqueue` to the `linux` line, boot with Ctrl-X and press Enter for maintenance. Before the overlay, `inst.stage2=hd:LABEL=Fedora-S-dvd-x86_64-45` was present, but `/multiboot` was absent. The ISO's `EFI/BOOT/grubx64.efi` lacks the Linux initrd device path GUID (`5568e427-68fc-4f3d-ac74-ca555231cc68` in EFI byte order), consistent with a loader bypassing the observed protocol.
-* Alpine Standard 3.25.1: in the emergency shell, `/multiboot/args` and `/multiboot/map` existed but there was no setup log. Running `/multiboot/setup` found the exFAT partition by PARTUUID, then `modprobe dm_mod` failed. The matching `modules/7.3.9-0-lts/kernel/drivers/md/dm-mod.ko` is in `/boot/modloop-lts` on the ISO. Booting requires both early access to the module and a startup hook compatible with `nlplug-findfs` and `mdev`.
+For live tests, run `nix develop -c tests/live.sh /absolute/path/image.iso` and inspect `screen.ppm`. Use `--dvd`, `--assisted` or `--native` before the ISO path to send a shortcut. Add `--debian-netinst` after the method for Debian Installer and verify **Detect network hardware**; language selection alone can miss media discovery failures. Repeat with `TEST_SECOND_ENTRY=yes` for the text installer.
 
 ## Build and test
 
@@ -350,7 +245,7 @@ The rebuild asks Nix to compare outputs on this machine. Release CI checks the B
 
 For a live test, supply a verified ISO and allow space for three copies plus overhead. `nix develop -c tests/live.sh /absolute/path/image.iso` runs a fresh VM without internal disks or networking. Inspect `screen.ppm` and `guest.log` in the printed directory; timed key presses may need adjustment. Remove the scratch directory after review.
 
-For repeated `live.sh` or `early.sh` runs, choose a private `TEST_USB_CACHE` directory on the same reflink-capable filesystem as `TMPDIR`. The first run keeps one USB image per ISO. Later runs clone it (`cp --reflink=auto`, full copy if unsupported), refresh BIOS and EFI boot files and keep the original GPT and exFAT partition. QEMU still uses a snapshot. The cache key uses file metadata for the ISO, `data.py` and `image.sh`; it does not verify contents. Omit the variable for a fresh image and new partition IDs. Old cache entries persist until manually removed.
+For repeated `live.sh` runs, choose a private `TEST_USB_CACHE` directory on the same reflink-capable filesystem as `TMPDIR`. The first run keeps one USB image per ISO. Later runs clone it (`cp --reflink=auto`, full copy if unsupported), refresh BIOS and EFI boot files and keep the original GPT and exFAT partition. QEMU still uses a snapshot. The cache key uses file metadata for the ISO, `data.py` and `image.sh`; it does not verify contents. Omit the variable for a fresh image and new partition IDs. Old cache entries persist until manually removed.
 
 For Debian 13 Netinst, run `nix develop -c tests/live.sh --debian-netinst /absolute/path/image.iso`. The test accepts the graphical installer's language, country and keyboard defaults. Check the screenshot for “Detect network hardware”. This means the installer passed media detection and loaded additional components. The VM has no Ethernet card.
 

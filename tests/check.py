@@ -20,17 +20,17 @@ class FirmwareLoadError(RuntimeError):
     pass
 
 
-def boot(expected, marker, escape=False, *, usb=False, dvd=False):
+def boot(expected, marker, native=False, *, usb=False):
     # OVMF occasionally fails to enumerate the emulated USB drive. Retry
     # the identical disk once, only for this specific pre-GRUB error.
     try:
-        return boot_once(expected, marker, escape, usb, dvd)
+        return boot_once(expected, marker, native, usb)
     except FirmwareLoadError as error:
         print(f'{error}; retrying with fresh firmware state', flush=True)
-        return boot_once(expected, marker, escape, usb, dvd)
+        return boot_once(expected, marker, native, usb)
 
 
-def boot_once(expected, marker, escape, usb, dvd):
+def boot_once(expected, marker, native, usb):
     if usb:
         command = [scripts / 'boot.sh', 'usb.img']
     else:
@@ -47,7 +47,7 @@ def boot_once(expected, marker, escape, usb, dvd):
     with sp.Popen(command, env=env, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.STDOUT) as vm:
         log = b''
         sent = False
-        escaped = False
+        selected_native = False
         deadline = time.monotonic() + 180
         try:
             with selectors.DefaultSelector() as selector:
@@ -57,6 +57,8 @@ def boot_once(expected, marker, escape, usb, dvd):
                     if not chunk:
                         break
                     log += chunk
+                    if b'Reboot and try Assisted or Native' in log:
+                        raise RuntimeError(f'DVD init failed: {log[-1500:]}')
                     if b'Scan complete' not in log:
                         # Wait for the complete OVMF line, including device and status.
                         failure = usb_failure.search(log)
@@ -66,18 +68,18 @@ def boot_once(expected, marker, escape, usb, dvd):
                     for name in images:
                         assert (f'Found /isos/{name}'.encode() in log) == (expected == name)
                     assert b'Found /isos/._' not in log
-                    if escape and b'Press Esc within' in log and not escaped:
-                        vm.stdin.write(b'\x1b')
+                    if native and b'Native [n]' in log and not selected_native:
+                        vm.stdin.write(b'n')
                         vm.stdin.flush()
-                        escaped = True
+                        selected_native = True
                     if not marker or marker.encode() in log:
                         if sent:
                             assert b'Return to firmware ' + platform_label in log, log[-1500:]
                         assert (b'MBDATA/isos/' in log) == (expected is None)
-                        assert escaped == escape
+                        assert selected_native == native
                         return log
                     if not sent and b'Return to firmware' in log:
-                        vm.stdin.write(b'd\r' if dvd else b'\r')
+                        vm.stdin.write(b'\r')
                         vm.stdin.flush()
                         sent = True
             raise RuntimeError(f'Boot failed: {log[-1500:]}')
@@ -114,6 +116,13 @@ def linux(firmware, assisted, *, dvd=False, overlay=False):
         if arch == 'AMD64':
             modules.extend(['scsi/scsi_common', 'scsi/scsi_mod', 'scsi/sd_mod',
                             'usb/storage/usb-storage', 'usb/host/xhci-hcd', 'usb/host/xhci-pci'])
+        if dvd:
+            if (drivers.parent / 'fs/isofs/isofs.ko.xz').exists():
+                modules.extend(['cdrom/cdrom', '../fs/isofs/isofs'])
+            Path('bin').mkdir()
+            Path('bin/modprobe').write_text('#!/sh\n[ "$2" != xhci_pci ] || . /modules.sh\n')
+            Path('bin/modprobe').chmod(0o755)
+            files.extend(['bin', 'bin/modprobe'])
         with open('modules.sh', 'w') as script:
             for name in modules:
                 target = Path(name).name + '.ko'
@@ -143,9 +152,10 @@ def linux(firmware, assisted, *, dvd=False, overlay=False):
         # Verify every byte read through the guest's Device Mapper table.
         with open('linux.ISO', 'rb') as iso:
             marker = hashlib.file_digest(iso, 'sha256').hexdigest()
-    log = boot('linux.ISO', marker, usb=True, dvd=dvd)
+    log = boot('linux.ISO', marker, usb=True)
     if dvd:
-        assert (b'Multiboot: waiting for EFI Linux initrd' in log) == (not overlay)
+        assert b'Multiboot: restoring /init' in log
+        assert (b'expected initrd checked' in log) == overlay
         assert b'EFI DVD, 102 extents' in log
 
 
@@ -230,7 +240,7 @@ def check():
                 boot(name, marker, usb=True)
             elif name == nested_iso:
                 boot(name, 'Original GRUB menu')
-                boot(name, marker, escape=True)
+                boot(name, marker, native=True)
             elif name == 'windows.Iso' and firmware in ('arm64', 'ia32'):
                 boot(name, 'Windows Setup requires x86-64 UEFI')
             elif name == 'windows.Iso' and firmware == 'bios':

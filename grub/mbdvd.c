@@ -815,6 +815,20 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
   int freebsd = argc == 3 && !grub_strcmp (argv[2], "--freebsd");
   if (argc >= 4 && !grub_strncmp (argv[argc - 1], "--overlay=", 10))
     target = argv[--argc] + 10;
+  // The removable loader may exist only inside the El Torito boot image.
+  if (argc == 2 && !grub_strcmp (argv[1], "--probe"))
+    {
+      grub_file_t iso = grub_file_open (argv[0], GRUB_FILE_TYPE_PRINT_BLOCKLIST
+                                      | GRUB_FILE_TYPE_NO_DECOMPRESS);
+      if (!iso)
+        return grub_errno;
+      char header[30];
+      grub_file_seek (iso, 17 * 2048);
+      int found = grub_file_read (iso, header, sizeof header) == sizeof header
+                  && !grub_memcmp (header, "\0CD001\1EL TORITO SPECIFICATION", sizeof header);
+      grub_file_close (iso);
+      return found ? GRUB_ERR_NONE : GRUB_ERR_TEST_FAILURE;
+    }
   if ((argc != 1 && argc != 3 && argc != 4) || device)
     return grub_error (GRUB_ERR_BAD_ARGUMENT, "Expected one ISO and no active DVD");
   grub_file_t file = grub_file_open (argv[0], GRUB_FILE_TYPE_PRINT_BLOCKLIST

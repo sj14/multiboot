@@ -18,6 +18,7 @@ def boot(install, log):
                '-drive', 'if=virtio,format=raw,file=target.img,cache=writeback']
     deadline = time.monotonic() + (900 if install else 180)
     entered = False
+    assisted = False
     mounted = False
     recent = b''
     with sp.Popen(command, stdin=sp.PIPE, stdout=sp.PIPE) as vm:
@@ -43,6 +44,11 @@ def boot(install, log):
                         vm.stdin.write(b'\r')
                         vm.stdin.flush()
                         entered = True
+                    # The injected preseed entry reads the parent GRUB's USB disk.
+                    if install and not assisted and b'Assisted [a]' in recent:
+                        vm.stdin.write(b'a')
+                        vm.stdin.flush()
+                        assisted = True
                     if not install and b' login:' in recent:
                         return
             raise RuntimeError(f'{media} boot failed or timed out: {recent[-600:]!r}')

@@ -82,13 +82,13 @@ Continue with **Boot an ISO**.
 
 1. Verify the ISO against its publisher's checksums or signatures. Selecting an image runs code from it with full access to the machine.
 2. Copy the file anywhere under `MBDATA/isos/`, for example `MBDATA/isos/Linux/Ubuntu/ubuntu.iso`. The boot menu shows the full path. The `.iso` extension is case-insensitive, so `ubuntu.iso`, `ubuntu.ISO` and `ubuntu.Iso` all work. Use only ASCII letters, digits, dots, underscores, `+` and `-` in folder and file names. Eject safely.
-3. On a machine with Secure Boot disabled, select the USB drive in the firmware boot menu. Choose the ISO. If prompted, wait three seconds for assisted boot or press Esc for native boot. Choose an entry in the ISO menu.
+3. On a machine with Secure Boot disabled, select the USB drive in the firmware boot menu. Choose the ISO. For Linux, select a boot method or wait three seconds for the first available method. Choose an entry in the ISO menu.
 
-GRUB scans the directory on each boot. Assisted boot makes the USB data partition read-only for the session. Keep the drive connected. See [boot methods and limitations](COMPATIBILITY.md) if an image fails to start.
+GRUB scans the directory on each boot. EFI DVD and Assisted boot make the USB data partition read-only for the session. Keep the drive connected. See [boot methods and limitations](COMPATIBILITY.md) if an image fails to start.
 
 **FreeBSD (experimental):** On x86-64 UEFI with exFAT, select the FreeBSD 15.2 amd64 bootonly ISO directly from the main menu. Multiboot detects it by its contents and loads a small startup environment from the ISO. The installer reads the ISO from the USB drive. Keep the drive connected and choose a different disk as the installation target. Other FreeBSD versions may use incompatible libraries.
 
-**Linux via EFI DVD (experimental):** On x86-64 UEFI with exFAT, press **d** in the main menu, then select a Linux ISO to run its own EFI loader and boot menu. The USB data partition becomes read-only when Linux maps the ISO. If the loader hangs or Linux cannot find its media, reboot and select the ISO directly from the main menu.
+**Linux boot methods:** EFI DVD (**d**) runs the ISO’s EFI loader and is the first choice on x86-64 UEFI when detected. On BIOS, IA32 UEFI and ARM64 UEFI, Assisted (**a**) is first when available. Native (**n**) uses the ISO’s own media discovery. If boot hangs or Linux cannot find its media, reboot, select the same ISO and try the next method. EFI DVD has been tested in virtual machines only.
 
 ## Windows 11 Setup (experimental)
 

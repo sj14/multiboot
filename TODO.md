@@ -19,7 +19,6 @@ Some items overlap, so adding the estimates would overstate the work.
 | Launch standalone EFI applications from `/efi/` via GRUB chainloading | 2–5 hours |
 | Support spaces in ISO filenames across GRUB, Linux initramfs and Windows Setup | 0.5–1 day |
 | Sort images alphabetically | 0.5–1 day |
-| Offer assisted and native boot in a submenu | 0.5–1 day |
 | Configure a default image, timeout and boot mode via an optional `/multiboot.conf` | 0.5–1 day |
 | Add a graphical GRUB theme | 1–2 days |
 

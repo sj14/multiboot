@@ -39,14 +39,14 @@
       };
       biosGrub = import ./grub { inherit pkgs; package = pkgs.grub2; };
       bios = import ./grub/bios.nix { inherit pkgs initrds; grub = biosGrub; };
-      initrds = import ./initrd { inherit pkgs; };
+      initrds = import ./initrd { inherit pkgs readInit; };
       readInit = pkgs.pkgsStatic.stdenv.mkDerivation {
-        name = "multiboot-test-read-init";
+        name = "multiboot-read-init";
         dontUnpack = true;
         nativeBuildInputs = [ pkgs.pkg-config ];
         buildInputs = [ pkgs.pkgsStatic.libarchive ];
         buildPhase = ''
-          $CC -Os -static -Wall -Wextra ${./tests/read-init.c} -o read-init $(pkg-config --static --libs libarchive)
+          $CC -Os -static -Wall -Wextra ${./initrd/read-init.c} -o read-init $(pkg-config --static --libs libarchive)
         '';
         installPhase = "install -Dm755 read-init $out/bin/read-init";
       };
@@ -59,9 +59,9 @@
         mkdir -p $out
         export SOURCE_DATE_EPOCH=1700000000
         grub-mkstandalone -O x86_64-efi --locales= --fonts=unicode --themes= \
-          --modules='${efiModules} serial mbwindows' \
+          --modules='${efiModules} serial squash4 mbwindows' \
           -o $out/BOOTX64.EFI ${efiFiles initrds} \
-          dvd.cpio=${initrds}/dvd.cpio \
+          dvd.cfg=${./grub/dvd.cfg} dvd.cpio=${initrds}/dvd.cpio \
           windows.cfg=${./grub/windows.cfg} \
           wimboot.efi=${pkgs.wimboot}/share/wimboot/wimboot.x86_64.efi \
           mbsetup.exe=${windows}/mbsetup.exe winpeshl.ini=${windows}/winpeshl.ini
@@ -206,9 +206,6 @@
         grub-tests = pkgs.mkShell grubTestShell;
         default = pkgs.mkShell (grubTestShell // {
           packages = grubTestShell.packages ++ [ pkgs.go pkgs.libarchive pkgs.squashfsTools ];
-          TEST_GRUB = "${grub}";
-          TEST_INITRDS = "${initrds}";
-          TEST_READ_INIT = "${readInit}/bin/read-init";
           EFI = "${efi}/BOOTX64.EFI";
           BIOS = "${bios}";
         });
