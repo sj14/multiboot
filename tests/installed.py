@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from check import boot
+from check import boot, empty_menu
 
 
 PARTITION_TYPES = [
@@ -59,7 +59,7 @@ def main():
         check_volume(image, esp, "fsck.fat", work)
         check_volume(image, data, "fsck.exfat", work)
         (work / "usb.img").symlink_to(image)
-        marker = f"Found /isos/{args.expect_iso}" if args.expect_iso else None
+        marker = f"Found /isos/{args.expect_iso}" if args.expect_iso else empty_menu
         with chdir(work):
             for firmware in ("bios", "uefi", "ia32", "arm64"):
                 os.environ["FIRMWARE"] = firmware

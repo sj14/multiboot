@@ -13,6 +13,7 @@ import lzma
 scripts = Path(__file__).resolve().parent
 nested_iso = 'Linux/Ubuntu/LTS/second.iso'
 images = ('first.iso', nested_iso, 'unknown.iso', 'windows.Iso')
+empty_menu = 'No ISOs found. Copy .iso files to MBDATA/isos/'
 usb_failure = re.compile(rb'BdsDxe: failed to load [^\r\n]*(?:QEMU USB|USB\()[^\r\n]*[\r\n]')
 
 
@@ -72,7 +73,7 @@ def boot_once(expected, marker, native, usb):
                         vm.stdin.write(b'n' if native else b'\r')
                         vm.stdin.flush()
                         method_selected = True
-                    if not marker or marker.encode() in log:
+                    if marker.encode() in log:
                         if sent:
                             assert b'Return to firmware ' + platform_label in log, log[-1500:]
                         assert (b'MBDATA/isos/' in log) == (expected is None)
@@ -228,7 +229,7 @@ def check():
         run('mkfs.exfat', 'data.img')
         print(f'Boot test: {name or "empty directory"}', flush=True)
         files = []
-        marker = 'No ISOs found. Copy .iso files to MBDATA/isos/'
+        marker = empty_menu
         if name:
             if name == 'windows.Iso':
                 for path in ('sources/boot.wim', 'efi/microsoft/boot/bcd'):
