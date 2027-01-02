@@ -241,6 +241,21 @@ One EFI binary reached Ubuntu Server 24.04.5 language selection (`checked`), the
 
 Only a final, intact supplement is recognized. A loader that appends more archives after the overlay or transforms the buffer can still defeat identification and recovery. Use trusted test images only.
 
+### Combined mode compatibility and hook removal
+
+The QEMU/KVM matrix used original x86-64 menus. In addition to the three routes above, `checked` reached Alpine 3.25.1 login, Debian Live 13.8 and NixOS Minimal 27.05 shells, Ubuntu Server 24.04.5 HWE and 26.04.1 language selection, and Ubuntu Mini 26.04 network discovery (no NIC). FireISO 2.0.0 dropped to an emergency shell: its loader never supplied an initrd via LoadFile2 and `fireiso.img` misses the filename filter. `TEST_OVERLAY=/fireiso/boot/x86_64/fireiso.img` reached its desktop despite two preceding microcode files.
+
+For Debian Netinst 13.8, check **Detect network hardware** in both screenshots. Language selection alone missed a media discovery failure: the installer mounts a new `/run` before starting udev, hiding early rules there.
+
+```sh
+TEST_OVERLAY=combined tests/early.sh --dynamic --debian-netinst /path/netinst.iso
+TEST_OVERLAY=combined TEST_SECOND_ENTRY=yes tests/early.sh --dynamic --debian-netinst /path/netinst.iso
+```
+
+The combined path boots without the explicit Fedora path, `initrd/register`, `initrd/generator`, Arch's `rules` and `partition`, or Debian's S12 startup link. Keep these for the existing DVD path until it is replaced. Assisted and native boot still serve other firmware and fallback paths.
+
+Negative controls: removing `LIVE_MEDIA` left Debian Live unable to find its filesystem. Omitting the Device Mapper coldplug rule left Fedora waiting for stage 2. Without their respective module supplements, Alpine and Debian Installer failed to open `/dev/mapper/control`. Debian Installer also needs the `ID_CDROM` rule for media discovery.
+
 This is a test-only configuration. Hashing reads the selected file once more. A loader that combines separate files or transforms the archive can produce bytes absent from the ISO. Recovery then stops without guessing. A failed recovery after replacing `/init` cannot fall back to the original init in that boot attempt.
 
 Keep GRUB for now: it already supplies exFAT, ISO 9660, SquashFS, loopback and EFI chainloading. A standalone EFI manager launching the same child loader would still need to identify the selected archive and solve Linux storage discovery after `ExitBootServices()`. Revisit that choice if firmware compatibility, the cost of maintaining GRUB patches or independent UI requirements justify replacing those facilities.

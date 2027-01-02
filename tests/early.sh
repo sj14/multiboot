@@ -7,12 +7,16 @@ dynamic=false
 if [[ ${1:-} == --dynamic ]]; then
     dynamic=true
     shift
+    options=()
+    if [[ ${1:-} == --debian-netinst ]]; then
+        options=(--debian-netinst)
+        shift
+    fi
     for path in "$@"; do
         images+=("$(realpath "$path")")
     done
     [[ ${#images[@]} -gt 0 ]]
     config=$repo/tests/dynamic.cfg
-    options=()
 else
     iso=$(realpath "$1")
     images=("$iso")

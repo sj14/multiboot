@@ -8,9 +8,14 @@ cd /
 
 # list-devices cd uses ID_CDROM. Let cdrom-detect mount the ISO and set up APT.
 stage="register Debian installation media"
-mkdir -p /run/udev/rules.d
+# The installer's /init mounts a fresh /run before starting udev.
+rules=/etc/udev/rules.d
+if [ -S /run/udev/control ]; then
+    rules=/run/udev/rules.d
+fi
+mkdir -p "$rules"
 echo 'SUBSYSTEM=="block", KERNEL=="dm-*", ATTR{dm/name}=="multiboot", ENV{ID_CDROM}="1"' \
-    > /run/udev/rules.d/99-multiboot.rules
+    > "$rules/99-multiboot.rules"
 if [ -S /run/udev/control ]; then
     udevadm control --reload
 fi
