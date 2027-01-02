@@ -1,4 +1,6 @@
 """Build a Rock Ridge skeleton. GRUB appends the selected ISO's own binaries."""
+from datetime import datetime, timezone
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -18,7 +20,11 @@ for directory in ["dev", "etc", "var/run", "reroot", "lib/geom", "libexec", "bin
 (root / "etc/rc").write_bytes(Path(__file__).with_name("rc").read_bytes())
 for name in files + ["etc/map"]:
     (root / name).touch(mode=0o755)
+# xorriso needs an explicit date for the Rock Ridge file timestamps.
+epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "0"))
+iso_date = datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y%m%d%H%M%S00")
 subprocess.run(["xorriso", "-as", "mkisofs", "-quiet", "-r", "-V", "DTROOT",
+                f"--modification-date={iso_date}", "--set_all_file_dates", iso_date,
                 "-no-pad", "-o", "root.iso", str(root)], check=True)
 image = Path("root.iso").read_bytes()
 
