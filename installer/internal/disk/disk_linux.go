@@ -288,6 +288,9 @@ func (d disk) check() error {
 	if err != nil {
 		return err
 	}
+	if size == 0 {
+		return fmt.Errorf("%s: Linux reports 0 bytes; reconnect the drive, unmount its partitions without ejecting it, then check the drive path again", d.path)
+	}
 	if size < 1<<21 {
 		return errors.New("minimum size: 1 GiB")
 	}

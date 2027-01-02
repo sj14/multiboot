@@ -77,7 +77,7 @@ func run(args []string) error {
 }
 
 func confirm(path string) error {
-	fmt.Fprintf(os.Stderr, "All data on %s will be erased. Type ERASE %s to confirm:\n", path, path)
+	fmt.Fprintf(os.Stderr, "All data on %s will be erased. Type \"ERASE %s\" to confirm:\n", path, path)
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	line = strings.TrimSuffix(line, "\n")
 	line = strings.TrimSuffix(line, "\r")

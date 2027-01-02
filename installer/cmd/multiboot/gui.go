@@ -145,7 +145,7 @@ func (win *window) confirm(d disk.Drive) {
 	ui.Label(title, ui.FontSize(18), ui.FontWeight(ui.WeightBold), text)
 	ui.Label(fmt.Sprintf("%s   %.2f GiB   %s\nSerial: %s", d.Path, float64(d.Bytes)/(1<<30), d.Model, d.Serial), text)
 	if win.action == "install" {
-		ui.Label("All partitions and files will be lost. Type ERASE "+d.Path+" to confirm.", text)
+		ui.Label(fmt.Sprintf(`All partitions and files will be lost. Type "ERASE %s" to confirm.`, d.Path), text)
 		w.TextInput(&win.confirmation)
 		attrs.Disabled = win.confirmation != "ERASE "+d.Path
 	} else {
