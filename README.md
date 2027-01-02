@@ -14,7 +14,7 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 | --- | --- | --- |
 | Installer platforms | [Linux and macOS](DEVELOPMENT.md#go-installer) (x86-64 and ARM64), [Windows](DEVELOPMENT.md#windows-installer-experimental) (x86-64, experimental) | [Windows and Linux](https://www.ventoy.net/en/doc_start.html) |
 | Installer interfaces | Combined GUI and CLI; static CLI also available on Linux | GUI and CLI |
-| Bootable files | Linux ISOs; experimental FreeBSD 15.2 bootonly and Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
+| Bootable files | Linux ISOs; standalone EFI applications and UKIs (x86-64 and ARM64 UEFI); experimental FreeBSD 15.2 bootonly and Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
 | Architectures | x86-64 UEFI (Linux, FreeBSD and Windows 11 Setup); IA32 UEFI on x86-64 CPUs and ARM64 UEFI (experimental, assisted and native Linux boot) | x86-64, IA32, ARM64 and MIPS64EL UEFI |
 | Legacy BIOS | Linux only | Supported |
 | Secure Boot | Unsupported | [IA32 and x86-64 UEFI](https://www.ventoy.net/en/doc_secure.html) |
@@ -72,7 +72,15 @@ Replace `/dev/sdX` with the whole USB disk. Verify the displayed identity before
 sudo ./multiboot install /dev/sdX
 ```
 
-Continue with **Boot an ISO**.
+Continue with **Boot an EFI application or Unified Kernel Image (UKI)** or **Boot an ISO**.
+
+## Boot an EFI application or Unified Kernel Image (UKI)
+
+Use x86-64 or ARM64 UEFI with Secure Boot disabled. Verify the file against the publisher's checksums or signatures first. EFI applications run with full access to the machine.
+
+Copy the file anywhere under `MBDATA/efi/`, for example `MBDATA/efi/Talos/metal-amd64-uki.efi`. On an updated drive, create the folder if missing. Use the same filename rules as for ISOs. Eject safely, boot the USB drive and select the file matching your firmware architecture. The menu lists both architectures and accepts any capitalization of `.efi`.
+
+GRUB starts the application directly without additional arguments. Applications that need other files may fail if the firmware cannot read exFAT.
 
 ## Boot an ISO
 
@@ -100,7 +108,7 @@ The tested German Windows 11 image reached Setup, and DISM read the edition list
 
 **Older ext4 drives:** The updater refuses these drives. To migrate, back up all files and verify the backup before performing a fresh installation. Restore your files afterwards.
 
-Updating the boot loaders adds missing IA32 and ARM64 UEFI files and preserves your ISOs and the existing filesystem. Keep the drive connected and the computer powered on until the update finishes. An interrupted update can leave the drive unbootable.
+Updating the boot loaders adds missing IA32 and ARM64 UEFI files and preserves your files on MBDATA and the existing filesystem. Keep the drive connected and the computer powered on until the update finishes. An interrupted update can leave the drive unbootable.
 
 Download, verify and extract the new release [as above](#prepare-a-drive). Back up the drive, disable automount and unmount all its partitions. From the extracted directory, identify the USB disk:
 

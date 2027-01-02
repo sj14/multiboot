@@ -193,6 +193,33 @@ def make_dvd(tree, overlay):
     Volume.vclose(volume)
 
 
+def check_efi(firmware):
+    from FATtools import Volume
+
+    os.environ['FIRMWARE'] = firmware
+    run('truncate', '-s', '64M', 'data.img')
+    run('mkfs.exfat', 'data.img')
+    options = ['-O', 'x86_64-efi']
+    config = 'serial --speed=115200\nterminal_output serial\n'
+    if firmware == 'arm64':
+        options = ['-O', 'arm64-efi', '-d', os.environ['ARM_GRUB_MODULES']]
+        config = ''
+    Path('app.cfg').write_text(config + 'echo "Standalone EFI started"\nsleep 10\n')
+    run('grub-mkstandalone', *options, '--locales=', '--fonts=', '--themes=',
+        '-o', 'app.Efi', 'boot/grub/grub.cfg=app.cfg')
+    volume = Volume.vopen('data.img', 'r+b')
+    volume.mkdir('isos')
+    folder = volume.mkdir('efi').mkdir('Tools')
+    folder.create('._app.Efi').close()
+    Volume.copy_in(['app.Efi'], folder)
+    volume.flush()
+    Volume.vclose(volume)
+    run(scripts / 'image.sh')
+    log = boot('app.Efi', 'Standalone EFI started', usb=True)
+    assert b'Found /efi/Tools/app.Efi' in log
+    assert b'Found /efi/Tools/._' not in log
+
+
 def check():
     run('truncate', '-s', '64M', 'data.img')
     cfg = Path('tree/boot/grub/loopback.cfg')
@@ -247,6 +274,11 @@ def check():
 
 
 if __name__ == '__main__':
+    for firmware in ('uefi', 'arm64'):
+        with tempfile.TemporaryDirectory() as work:
+            os.chdir(work)
+            check_efi(firmware)
+            os.chdir(scripts)
     for overlay in (False, True):
         with tempfile.TemporaryDirectory() as work:
             os.chdir(work)

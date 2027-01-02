@@ -1,5 +1,11 @@
 # Compatibility
 
+## Standalone EFI applications and UKIs
+
+QEMU booted the Talos v1.15.0 `metal-amd64-uki.efi` to the maintenance dashboard with `-cpu max`. The ARM64 `metal-arm64-uki.efi` reached `/sbin/init` and detected the USB disk. Both ran from `/efi/Talos/` on exFAT with networking disabled. Physical hardware and installation remain unverified.
+
+Automated tests launch a standalone GRUB EFI application from a nested directory on emulated USB storage under x86-64 OVMF and ARM64 AAVMF.
+
 ## IA32 UEFI (experimental)
 
 QEMU booted a synthetic amd64 Linux ISO from emulated USB storage through `BOOTIA32.EFI` on a 64-bit x86 CPU. Native boot reached BusyBox. Assisted boot confirmed 32-bit EFI firmware in Linux and verified the SHA-256 digest of the read-only ISO mapping. Distribution ISOs, physical devices and a complete installation remain unverified on IA32 UEFI.

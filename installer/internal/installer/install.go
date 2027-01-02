@@ -67,6 +67,9 @@ func (l layout) format() error {
 		return err
 	}
 	err = data.MkDir("/isos", 0755)
+	if err == nil {
+		err = data.MkDir("/efi", 0755)
+	}
 	if err := errors.Join(err, data.Close()); err != nil {
 		return err
 	}

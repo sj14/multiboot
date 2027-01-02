@@ -115,7 +115,7 @@ func (win *window) choose() {
 		drive = win.drives[win.selected]
 	}
 	disabled := drive.Sequence == "" || drive.Unavailable != ""
-	ui.Label("Install erases the entire drive and creates a GPT layout with exFAT.\nUpdate replaces the boot files and keeps your ISOs.", ui.TextColorVec(colors.Surfaces.Canvas.Text))
+	ui.Label("Install erases the entire drive and creates a GPT layout with exFAT.\nUpdate replaces the boot files and keeps your files on MBDATA.", ui.TextColorVec(colors.Surfaces.Canvas.Text))
 	status := win.status
 	if drive.Unavailable != "" {
 		status = drive.Unavailable
@@ -173,7 +173,7 @@ func (win *window) start(target disk.Target, action, confirmation string) {
 		ui.Post(func() {
 			win.busy = false
 			win.scan()
-			win.status = "Done. Copy trusted images into /isos/ on MBDATA."
+			win.status = "Done. Copy trusted ISOs to /isos/ or EFI files to /efi/ on MBDATA."
 			if err != nil {
 				win.status = err.Error()
 			}

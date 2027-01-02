@@ -82,6 +82,6 @@ func apply(d disk.Device, update bool) error {
 			return err
 		}
 	}
-	fmt.Println("Done. Copy trusted images into /isos/ on MBDATA.")
+	fmt.Println("Done. Copy trusted ISOs to /isos/ or EFI files to /efi/ on MBDATA.")
 	return nil
 }

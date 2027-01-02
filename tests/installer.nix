@@ -56,7 +56,7 @@ pkgs.testers.runNixOSTest {
       machine.fail(f'multiboot internal-apply update /dev/sda {int(seq)+1} ""')
       machine.succeed(f'multiboot internal-apply update /dev/sda {seq} ""')
     ''}
-    machine.succeed(f"mkdir -p {mountpoint} && mount /dev/sda3 {mountpoint} && echo sample >{mountpoint}/isos/example.iso")
+    machine.succeed(f"mkdir -p {mountpoint} && mount /dev/sda3 {mountpoint} && test -d {mountpoint}/efi && echo sample >{mountpoint}/isos/example.iso")
     machine.fail("multiboot install /dev/sda")
     machine.fail("multiboot update /dev/sda")
     machine.succeed(f"umount {mountpoint}; sha256sum /dev/sda3 > /tmp/before")

@@ -59,7 +59,7 @@
         mkdir -p $out
         export SOURCE_DATE_EPOCH=1700000000
         grub-mkstandalone -O x86_64-efi --locales= --fonts=unicode --themes= \
-          --modules='${efiModules} serial mbwindows' \
+          --modules='${efiModules} serial mbwindows chain' \
           -o $out/BOOTX64.EFI ${efiFiles initrds} \
           dvd.cpio=${initrds}/dvd.cpio \
           windows.cfg=${./grub/windows.cfg} \
@@ -71,7 +71,7 @@
           -o $out/BOOTIA32.EFI ${efiFiles initrds}
         grub-mkstandalone -O arm64-efi -d ${armGrub}/lib/grub/arm64-efi \
           --locales= --fonts=unicode --themes= \
-          --modules='${efiModules}' \
+          --modules='${efiModules} chain' \
           -o $out/BOOTAA64.EFI ${efiFiles armInitrds}
         cd $out
         sha256sum BOOTX64.EFI BOOTIA32.EFI BOOTAA64.EFI > SHA256SUMS
@@ -87,6 +87,7 @@
         mtools
       ];
       grubTestShell = {
+        ARM_GRUB_MODULES = "${armGrub}/lib/grub/arm64-efi";
         packages = tools ++ [ pkgs.qemu pkgs.python3 pkgs.xorriso pkgs.cpio pkgs.grub2_efi ];
         ARM_KERNEL = "${arm.linux}/Image";
         ARM_BUSYBOX = "${arm.pkgsStatic.busybox}/bin/busybox";
