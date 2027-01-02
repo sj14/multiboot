@@ -2,13 +2,13 @@
 
 ## Prepare a drive with Nix
 
-Use an x86-64 Linux host with Nix flakes, udev and kernel support for exFAT. Build as an ordinary user from this checkout. The installer targets removable USB disks named `/dev/sdX`.
+Use an x86-64 Linux host with Nix flakes. Build and list disks as an ordinary user from this checkout. The installer targets removable USB disks named `/dev/sdX`.
 
 **Installation destroys all partitions on the selected disk.** Back it up first. Disconnect unrelated removable disks, disable automount and unmount all partitions on the target. Use a normal host session, not a container or private mount namespace. Inspect the disk model, serial, size and mount points before proceeding.
 
 ```sh
 nix build
-lsblk -o NAME,MODEL,SERIAL,SIZE,TRAN,RM,MOUNTPOINTS
+./result/bin/multiboot list
 ```
 
 New drives use exFAT so files can be copied from Linux, Windows and macOS. Updates require an existing exFAT data partition.
@@ -59,7 +59,7 @@ nix develop .#boot -c env ACCEL=kvm python3 tests/installed.py "$work/usb.img" -
 
 CI uses [the same checks](tests/installed.py) for the updated Linux, Windows and macOS images. `sfdisk` checks GPT integrity and partition types. `fsck.fat -n` and `fsck.exfat -n` check temporary copies of the EFI and data partitions without mounting them. SeaBIOS, OVMF and AAVMF then boot the original image as a USB drive in QEMU snapshot mode. For the Linux image, GRUB must also find the test file `/isos/example.iso`. Omit `--expect-iso example.iso` for the other two images.
 
-### Windows installer (experimental)
+### Windows installer
 
 **Installation erases the entire disk.** Physical USB hardware is unverified. Use a spare removable USB drive with at least 1 GiB and 512-byte logical sectors. Back up your files, disconnect unrelated removable drives and close applications using the target. Copy the verified `multiboot.exe` from the ZIP or `bin/multiboot.exe` from the Nix build to a local directory outside the target drive.
 
@@ -126,10 +126,16 @@ ls "$MULTIBOOT_SNAPSHOTS"
 
 ### Update from a checkout
 
-Back up the drive, disable automount and unmount all its partitions. Verify the whole USB disk with `lsblk` as above. Keep the drive connected until the update finishes.
+Back up the drive, disable automount and unmount all its partitions. Build the installer and identify the drive by model, serial number and size:
 
 ```sh
 nix build
+./result/bin/multiboot list
+```
+
+Replace `/dev/sdX` with the whole USB disk. Keep the drive connected until the update finishes.
+
+```sh
 sudo ./result/bin/multiboot update /dev/sdX
 ```
 
@@ -145,7 +151,7 @@ When trade-offs arise, use this order:
 
 Keep the GRUB sector map, Debian hooks and integration tests. Let the distribution initialize hardware. Reconsider the GRUB patch if maintaining it across upgrades becomes costly. Add a plugin framework only if concrete requirements justify it.
 
-## Virtual DVD (experimental)
+## Virtual DVD
 
 On x86-64 UEFI, `grub/linux.cfg` offers EFI DVD first for eligible exFAT images after the Windows and FreeBSD checks. The firmware must recognize the ISO's El Torito EFI partition. The loader must finish reading the DVD before `ExitBootServices()`.
 
@@ -268,4 +274,4 @@ Check the **Build and boot** run in Actions. The release job uploads the seven [
 
 ## Licensing and sources
 
-Multiboot is licensed under [GPL-3.0-or-later](LICENSE). The tagged source includes the local GRUB modules, helper programs and build instructions. `nix build .#sources` produces the upstream source archive with original license notices. For v0.1.0 it includes GRUB 2.14 (GPL-3.0-or-later), wimboot 2.9.0 and libexfat 1.4.0 (GPL-2.0-or-later), e2fsprogs 1.47.4 (see its `NOTICE` for component terms) and musl 1.2.6 (MIT; see `COPYRIGHT`). The pinned [nixpkgs tree](https://github.com/NixOS/nixpkgs/tree/a70507a5bf7d2cf17e49402ec3da4471a4d2867d) supplies packaging patches and toolchain definitions.
+Multiboot is licensed under [GPL-3.0-or-later](LICENSE). The tagged source includes the local GRUB modules, helper programs and build instructions. `nix build .#sources` produces `result/upstream-sources.tar.gz` with sources for the installer dependencies, GRUB, wimboot, musl, BusyBox and LVM2. The nixpkgs revision pinned in [flake.lock](flake.lock) supplies packaging patches and toolchain definitions.

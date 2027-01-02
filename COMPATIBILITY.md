@@ -6,11 +6,11 @@ QEMU booted the Talos v1.15.0 `metal-amd64-uki.efi` to the maintenance dashboard
 
 Automated tests launch a standalone GRUB EFI application from a nested directory on emulated USB storage under x86-64 OVMF and ARM64 AAVMF.
 
-## IA32 UEFI (experimental)
+## IA32 UEFI
 
 QEMU booted a synthetic amd64 Linux ISO from emulated USB storage through `BOOTIA32.EFI` on a 64-bit x86 CPU. Native boot reached BusyBox. Assisted boot confirmed 32-bit EFI firmware in Linux and verified the SHA-256 digest of the read-only ISO mapping. Distribution ISOs, physical devices and a complete installation remain unverified on IA32 UEFI.
 
-## ARM64 UEFI (AAVMF, experimental)
+## ARM64 UEFI (AAVMF)
 
 QEMU `virt` booted the following images from an emulated USB drive through `BOOTAA64.EFI`. Physical ARM64 machines and a complete ARM64 installation remain unverified.
 
@@ -50,7 +50,7 @@ In a test USB image, **Native EFI** reached the welcome screen after copying the
 
 ## Linux via EFI DVD (x86-64 OVMF)
 
-Select the ISO, then **EFI DVD** (**d**). The combined method uses both virtual initramfs files and the EFI `LoadFile2` protocol. It maps the original ISO read-only before restoring the distribution’s `/init`. The results below include QEMU/KVM tests of the combined prototype with original menus. Alpine and Debian Live also reached login and the live shell respectively using the three-second default in the regular build. Physical firmware and installation to disk remain unverified for this method.
+Select the ISO, then **EFI DVD** (**d**). The combined method uses both virtual initramfs files and the EFI `LoadFile2` protocol. It maps the original ISO read-only before restoring the distribution’s `/init`. The results below include QEMU/KVM tests with the original ISO menus. Physical firmware and installation to disk remain unverified for this method.
 
 | ISO | Result |
 | --- | --- |

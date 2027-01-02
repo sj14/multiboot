@@ -1,6 +1,6 @@
 # Multiboot
 
-Boot Linux ISOs on x86-64 (UEFI or legacy BIOS) and ARM64 (UEFI, experimental) using the same USB drive. Experimental Windows 11 Setup requires x86-64 UEFI and exFAT. Once the drive is prepared, use any file manager to add or remove images. The target needs no installed OS. See [test results](COMPATIBILITY.md) before relying on it.
+Boot Linux ISOs on x86-64 (UEFI or legacy BIOS) and ARM64 (UEFI) using the same USB drive. Windows 11 Setup and FreeBSD 15.2 amd64 bootonly require x86-64 UEFI and exFAT. Once the drive is prepared, use any file manager to add or remove images. The target needs no installed OS. See [test results](COMPATIBILITY.md) before relying on it.
 
 Use a removable USB drive of at least 1 GiB with 512-byte logical sectors. The installer creates three GPT partitions and uses the remaining space after the two boot partitions for `MBDATA`. Older two-partition prototypes require a backup and a fresh installation. Secure Boot and 32-bit-only CPUs are unsupported. Some older BIOS implementations cannot boot GPT USB drives.
 
@@ -12,10 +12,10 @@ Both tools let you copy ISOs to a prepared drive and choose one at boot. Multibo
 
 | Feature | Multiboot | Ventoy |
 | --- | --- | --- |
-| Installer platforms | [Linux and macOS](DEVELOPMENT.md#go-installer) (x86-64 and ARM64), [Windows](DEVELOPMENT.md#windows-installer-experimental) (x86-64, experimental) | [Windows and Linux](https://www.ventoy.net/en/doc_start.html) |
+| Installer platforms | [Linux](DEVELOPMENT.md#go-installer) and [macOS](DEVELOPMENT.md#macos-installer) (x86-64 and ARM64), [Windows](DEVELOPMENT.md#windows-installer) (x86-64) | [Windows and Linux](https://www.ventoy.net/en/doc_start.html) |
 | Installer interfaces | Combined GUI and CLI; static CLI also available on Linux | GUI and CLI |
-| Bootable files | Linux ISOs; standalone EFI applications and UKIs (x86-64 and ARM64 UEFI); experimental FreeBSD 15.2 bootonly and Windows 11 Setup ISOs | ISO, WIM, IMG, VHD, VHDX and EFI files |
-| Architectures | x86-64 UEFI (Linux, FreeBSD and Windows 11 Setup); IA32 UEFI on x86-64 CPUs and ARM64 UEFI (experimental, assisted and native Linux boot) | x86-64, IA32, ARM64 and MIPS64EL UEFI |
+| Bootable files | Linux, FreeBSD 15.2 bootonly and Windows 11 Setup ISOs; standalone EFI applications and UKIs (x86-64 and ARM64 UEFI) | ISO, WIM, IMG, VHD, VHDX and EFI files |
+| Architectures | x86-64 UEFI (Linux, FreeBSD and Windows 11 Setup); IA32 UEFI on x86-64 CPUs and ARM64 UEFI (assisted and native Linux boot) | x86-64, IA32, ARM64 and MIPS64EL UEFI |
 | Legacy BIOS | Linux only | Supported |
 | Secure Boot | Unsupported | [IA32 and x86-64 UEFI](https://www.ventoy.net/en/doc_secure.html) |
 | Partition layout | GPT with exFAT data partition | MBR or GPT with exFAT by default and other filesystem options |
@@ -41,7 +41,7 @@ Choose a [release download](https://github.com/sj14/multiboot/releases) for the 
 
 The combined installer opens the GUI without arguments in a desktop session. Pass `list`, `install` or `update` to use the CLI, including over SSH. On Linux the combined installer requires glibc even for CLI commands. Choose the static CLI for Alpine Linux or a minimal rescue system.
 
-Download your archive and `SHA256SUMS` from the same trusted release. Verify the archive before extraction. Checksums detect corruption; trust in the release depends on GitHub and the publisher. Follow the platform instructions for [Windows](DEVELOPMENT.md#windows-installer-experimental), [macOS](DEVELOPMENT.md#macos-installer) or the [Linux GUI](DEVELOPMENT.md#graphical-installer).
+Download your archive and `SHA256SUMS` from the same trusted release. Verify the archive before extraction. Checksums detect corruption; trust in the release depends on GitHub and the publisher. Follow the platform instructions for [Windows](DEVELOPMENT.md#windows-installer), [macOS](DEVELOPMENT.md#macos-installer) or the [Linux GUI](DEVELOPMENT.md#graphical-installer).
 
 ### Linux CLI
 
@@ -84,7 +84,7 @@ GRUB starts the application directly without additional arguments. Applications 
 
 ## Boot an ISO
 
-**IA32 UEFI (experimental):** On devices with 32-bit UEFI and a 64-bit x86 CPU, choose an amd64 Linux ISO whose kernel supports EFI mixed mode (`CONFIG_EFI_MIXED=y`). Both assisted and native boot are available. CPUs limited to 32 bits and Windows Setup on IA32 UEFI are unsupported.
+**IA32 UEFI:** On devices with 32-bit UEFI and a 64-bit x86 CPU, choose an amd64 Linux ISO whose kernel supports EFI mixed mode (`CONFIG_EFI_MIXED=y`). Both assisted and native boot are available. CPUs limited to 32 bits and Windows Setup on IA32 UEFI are unsupported.
 
 **ARM64:** Choose an ARM64 Linux ISO on a generic ARM64 UEFI machine. The menu lists images for all architectures. A Mac with Apple Silicon can prepare the drive, but booting it on Apple Silicon is unsupported.
 
@@ -94,13 +94,13 @@ GRUB starts the application directly without additional arguments. Applications 
 
 GRUB scans the directory on each boot. EFI DVD and Assisted boot make the USB data partition read-only for the session. Keep the drive connected. See [boot methods and limitations](COMPATIBILITY.md) if an image fails to start.
 
-**FreeBSD (experimental):** On x86-64 UEFI with exFAT, select the FreeBSD 15.2 amd64 bootonly ISO directly from the main menu. Multiboot detects it by its contents and loads a small startup environment from the ISO. The installer reads the ISO from the USB drive. Keep the drive connected and choose a different disk as the installation target. Other FreeBSD versions may use incompatible libraries.
+**FreeBSD:** On x86-64 UEFI with exFAT, select the FreeBSD 15.2 amd64 bootonly ISO directly from the main menu. Multiboot detects it by its contents and loads a small startup environment from the ISO. The installer reads the ISO from the USB drive. Keep the drive connected and choose a different disk as the installation target. Other FreeBSD versions may use incompatible libraries.
 
 **Linux boot methods:** EFI DVD (**d**) runs the ISO’s EFI loader and is the first choice on x86-64 UEFI when detected. On BIOS, IA32 UEFI and ARM64 UEFI, Assisted (**a**) is first when available. Native (**n**) uses the ISO’s own media discovery. If boot hangs or Linux cannot find its media, reboot, select the same ISO and try the next method. EFI DVD has been tested in virtual machines only.
 
-## Windows 11 Setup (experimental)
+## Windows 11 Setup
 
-Choose the **UEFI** entry for the USB drive in the firmware boot menu. Copy a trusted Windows x64 installation ISO into `/isos/` just like a Linux ISO. Select it from the menu and keep the drive connected. No separate extraction step or Microsoft files in this repository are required.
+Copy a verified Windows 11 x64 installation ISO into `MBDATA/isos/` and eject the drive safely. On the target computer, choose the **UEFI** entry for the USB drive in the firmware boot menu. Select the ISO and keep the drive connected. No separate extraction step is required.
 
 The tested German Windows 11 image reached Setup, and DISM read the edition list from the mounted ISO. A complete installation, Secure Boot and physical hardware have not been tested. See [Windows boot details](COMPATIBILITY.md#windows-setup).
 
