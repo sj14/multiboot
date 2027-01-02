@@ -6,15 +6,23 @@ bb=/multiboot/bin/busybox
 map_iso() {
     read -r part rest < /multiboot/args
     expected=$(echo "${part#mb.part=}" | tr A-F a-f)
-    if [ -f /multiboot/dm-mod.ko ]; then
-        insmod /multiboot/dm-mod.ko || return 1
-    fi
-    if [ -f /multiboot/md.udeb ]; then
-        (set -e; . /multiboot/debian.sh) || return 1
-    fi
     for driver in xhci_pci usb_storage sd_mod dm_mod; do
         modprobe -q "$driver" || :
     done
+    if [ ! -e /sys/class/misc/device-mapper ]; then
+        if [ -f /multiboot/dm-mod.ko.xz ]; then
+            unxz /multiboot/dm-mod.ko.xz || return 1
+        fi
+        if [ -f /multiboot/dm-mod.ko ]; then
+            insmod /multiboot/dm-mod.ko || return 1
+        elif [ ! -f /multiboot/md.udeb ]; then
+            echo 'Multiboot: missing Device Mapper driver'
+            return 1
+        fi
+    fi
+    if [ -f /multiboot/md.udeb ] || [ -d /lib/debian-installer ]; then
+        (set -e; . /multiboot/debian.sh) || return 1
+    fi
     for attempt in $("$bb" seq 1 30); do
         for partition in /sys/class/block/*/partition; do
             [ -f "$partition" ] || continue

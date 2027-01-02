@@ -243,7 +243,18 @@ Only a final, intact supplement is recognized. A loader that appends more archiv
 
 ### Combined mode compatibility and hook removal
 
-The QEMU/KVM matrix used original x86-64 menus. In addition to the three routes above, `checked` reached Alpine 3.25.1 login, Debian Live 13.8 and NixOS Minimal 27.05 shells, Ubuntu Server 24.04.5 HWE and 26.04.1 language selection, and Ubuntu Mini 26.04 network discovery (no NIC). FireISO 2.0.0 dropped to an emergency shell: its loader never supplied an initrd via LoadFile2 and `fireiso.img` misses the filename filter. `TEST_OVERLAY=/fireiso/boot/x86_64/fireiso.img` reached its desktop despite two preceding microcode files.
+The QEMU/KVM matrix used original x86-64 menus. In addition to the three routes above, `checked` reached Alpine 3.25.1 login, Debian Live 13.8 and NixOS Minimal 27.05 shells, Ubuntu Server 24.04.5 HWE and 26.04.1 language selection, and Ubuntu Mini 26.04 network discovery (no NIC). FireISO 2.0.0 reached its desktop via automatic `overlay` despite two preceding microcode files.
+
+In directories without a recognized initramfs, the scanner groups two to eight files of 4–512 MiB. It looks for the x86 boot signature and `HdrS` alongside exactly one supported archive, regardless of either filename. It probes at most 32 additional first sectors (64 KiB) per ISO within the existing scan budget. This is a heuristic: an unrelated compressed file can match, and archives in separate directories can be missed.
+
+The dynamic GRUB test looks for a unique `dm-mod.ko` or `dm-mod.ko.xz` in `/lib/modules`, `/usr/lib/modules` or a `/boot/modloop-*` module image, or an amd64 `md-modules` udeb in the Linux package pool. Multiple sources disable supplementation. GRUB supplies the candidate before boot; PID 1 first tries the guest's own drivers and loads the supplement only if the kernel lacks Device Mapper. The udeb extractor uses the running kernel release. Debian Installer still needs its media rule. The modloop and udeb cases were verified in QEMU; loose module trees and XZ-compressed loose modules remain unverified.
+
+```sh
+export TEST_OVERLAY=combined
+EXPECTED_OVERLAY=/fireiso/boot/x86_64/fireiso.img tests/early.sh --dynamic /path/fireiso.iso
+EXPECTED_MODULE=dm-mod.ko tests/early.sh --dynamic /path/alpine.iso
+EXPECTED_MODULE=md.udeb tests/early.sh --dynamic --debian-netinst /path/netinst.iso
+```
 
 For Debian Netinst 13.8, check **Detect network hardware** in both screenshots. Language selection alone missed a media discovery failure: the installer mounts a new `/run` before starting udev, hiding early rules there.
 

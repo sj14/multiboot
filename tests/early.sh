@@ -67,6 +67,9 @@ for iso in "${images[@]}"; do
     guest=$(awk '/^Test files: / {print $3}' boot.log)
     grep -aoF 'Multiboot: early init PID 1' "$guest/guest.log"
     grep -aoF 'before original init' "$guest/guest.log"
+    if [[ -n ${EXPECTED_MODULE:-} ]]; then
+        grep -aoF "Multiboot: module source newc:multiboot/$EXPECTED_MODULE:" "$guest/guest.log"
+    fi
     if $dynamic; then
         route=$(sed -n 's/.*Multiboot: expected initrd \([[:graph:]]*\) .*/\1/p' "$guest/guest.log")
         if [[ ${TEST_OVERLAY:-} == combined && $route =~ ^[0-9a-f]{64}$ ]]; then

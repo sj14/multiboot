@@ -1,10 +1,14 @@
-stage="load Debian Device Mapper module"
-cd /multiboot
-module=lib/modules/$(uname -r)/kernel/drivers/md/dm-mod.ko
-ar p md.udeb data.tar.xz | unxz | tar -xf - "./$module.xz"
-unxz "$module.xz"
-insmod "$module"
-cd /
+if [ ! -e /sys/class/misc/device-mapper ]; then
+    stage="load Debian Device Mapper module"
+    cd /multiboot
+    module=lib/modules/$(uname -r)/kernel/drivers/md/dm-mod.ko
+    ar p md.udeb data.tar.xz | unxz | tar -xf - "./$module.xz"
+    unxz "$module.xz"
+    insmod "$module"
+    cd /
+fi
+
+[ -d /lib/debian-installer ] || return 0
 
 # list-devices cd uses ID_CDROM. Let cdrom-detect mount the ISO and set up APT.
 stage="register Debian installation media"
