@@ -314,6 +314,8 @@ The rebuild asks Nix to compare outputs on this machine. Release CI checks the B
 
 For a live test, supply a verified ISO and allow space for three copies plus overhead. `nix develop -c tests/live.sh /absolute/path/image.iso` runs a fresh VM without internal disks or networking. Inspect `screen.ppm` and `guest.log` in the printed directory; timed key presses may need adjustment. Remove the scratch directory after review.
 
+For repeated `live.sh` or `early.sh` runs, choose a private `TEST_USB_CACHE` directory on the same reflink-capable filesystem as `TMPDIR`. The first run keeps one USB image per ISO. Later runs clone it (`cp --reflink=auto`, full copy if unsupported), refresh BIOS and EFI boot files and keep the original GPT and exFAT partition. QEMU still uses a snapshot. The cache key uses file metadata for the ISO, `data.py` and `image.sh`; it does not verify contents. Omit the variable for a fresh image and new partition IDs. Old cache entries persist until manually removed.
+
 For Debian 13 Netinst, run `nix develop -c tests/live.sh --debian-netinst /absolute/path/image.iso`. The test accepts the graphical installer's language, country and keyboard defaults. Check the screenshot for “Detect network hardware”. This means the installer passed media detection and loaded additional components. The VM has no Ethernet card.
 
 For an optional offline installation test, use a verified Debian 13 amd64 Netinst ISO, KVM and a temporary directory on a filesystem that supports sparse files. Allow several GiB of free space. Run `nix develop -c python3 tests/debian.py /absolute/path/image.iso`. This test is separate from `nix flake check` and downloads no installation media.

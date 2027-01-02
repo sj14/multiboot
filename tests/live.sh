@@ -23,17 +23,36 @@ fi
 iso=$(realpath "$1")
 [[ -f $iso && $iso == *.[iI][sS][oO] ]]
 scripts=$(dirname "$(realpath "$0")")
+cache=
+if [[ -n ${TEST_USB_CACHE:-} ]]; then
+    mkdir -p "$TEST_USB_CACHE"
+    cache_dir=$(realpath "$TEST_USB_CACHE")
+    key=$(stat -c '%n %d %i %s %y %z' "$iso" "$scripts/data.py" "$scripts/image.sh" | sha256sum)
+    cache=$cache_dir/${key%% *}.img
+fi
 work=$(mktemp -d)
 echo "Test files: $work"
 cd "$work"
 trap 'rm -f -- "$work/data.img" "$work/esp.img" "$work/usb.img"' EXIT
-size=$(stat -c %s "$iso")
-truncate -s "$((size / 1048576 + 256))M" data.img
-mkfs.exfat data.img
-ln -s "$iso" live.iso
-python3 -Wignore::SyntaxWarning "$scripts/data.py" live.iso
-unlink live.iso
-"$scripts/image.sh"
+if [[ -n $cache && -f $cache ]]; then
+    echo "Reusing $cache"
+    cp --reflink=auto "$cache" usb.img
+    "$scripts/image.sh" --refresh
+else
+    size=$(stat -c %s "$iso")
+    truncate -s "$((size / 1048576 + 256))M" data.img
+    mkfs.exfat data.img
+    ln -s "$iso" live.iso
+    python3 -Wignore::SyntaxWarning "$scripts/data.py" live.iso
+    unlink live.iso
+    "$scripts/image.sh"
+    if [[ -n $cache ]]; then
+        temp=$(mktemp "$cache_dir/usb.XXXXXXXX")
+        cp --reflink=auto usb.img "$temp"
+        mv "$temp" "$cache"
+    fi
+fi
+echo "USB prepared in $SECONDS s"
 # Send Enter at the Multiboot and distribution menus, then capture the display.
 {
     sleep 12
