@@ -165,7 +165,7 @@ Run `nix develop -c python3 -Wignore::SyntaxWarning tests/freebsd.py /absolute/p
 
 ### Linux via EFI DVD
 
-After ISO selection, `grub/linux.cfg` opens a three-second method menu. `grub/modules.cfg` finds optional drivers for both mapped methods. For DVD it sets `mb_identify=yes` and calls `mbdvd` with `--overlay=combined`. Assisted and Native are independent choices because GRUB cannot retry after the kernel takes over.
+After ISO selection, `grub/linux.cfg` marks the first available method as recommended and waits for input. `grub/modules.cfg` finds optional drivers for both mapped methods. For DVD it sets `mb_identify=yes` and calls `mbdvd` with `--overlay=combined`. Assisted and Native are independent choices because GRUB cannot retry after the kernel takes over.
 
 GRUB supplies `multiboot.cpio`, `dvd.cpio`, the extent table, partition UUID and ISO path. The virtual DVD redirects matching primary ISO 9660 records to the original archive plus the supplement. Joliet, UDF and separate El Torito FAT copies remain unchanged. The ISO loader controls the boot menu and kernel command line.
 

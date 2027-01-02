@@ -90,7 +90,7 @@ Tested `Windows11_Client_x64_de-de_26300_9457.iso` on exFAT with 6 GiB of guest 
 
 [GRUB](grub.cfg) checks for menu files inside the selected ISO. The checksums above identify the test inputs. Neither checksums nor release identifiers participate in boot selection.
 
-After ISO selection, GRUB starts the first available method after three seconds. Use the arrow keys and Enter or a shortcut to override it. Once Linux takes over, reboot to change methods.
+After ISO selection, GRUB marks the first available method as **(recommended)** and waits for input. Press Enter to accept it, or use the arrow keys and Enter or a shortcut to choose another method. Once Linux takes over, reboot to change methods.
 
 1. **EFI DVD (d)** requires x86-64 UEFI and an EFI loader or El Torito boot record. A boot record alone does not guarantee a compatible EFI loader. The initramfs needs storage and ISO 9660 support. A loader that transforms or combines archives can prevent `/init` recovery.
 2. **Assisted (a)** uses `/boot/grub/grub.cfg` or `/EFI/BOOT/grub.cfg`. Both mapped methods require exFAT, a GPT partition UUID and a simple filename as described in the [README](README.md).

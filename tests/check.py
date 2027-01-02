@@ -47,7 +47,7 @@ def boot_once(expected, marker, native, usb):
     with sp.Popen(command, env=env, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.STDOUT) as vm:
         log = b''
         sent = False
-        selected_native = False
+        method_selected = False
         deadline = time.monotonic() + 180
         try:
             with selectors.DefaultSelector() as selector:
@@ -68,15 +68,16 @@ def boot_once(expected, marker, native, usb):
                     for name in images:
                         assert (f'Found /isos/{name}'.encode() in log) == (expected == name)
                     assert b'Found /isos/._' not in log
-                    if native and b'Native [n]' in log and not selected_native:
-                        vm.stdin.write(b'n')
+                    if not method_selected and b'(recommended)' in log:
+                        vm.stdin.write(b'n' if native else b'\r')
                         vm.stdin.flush()
-                        selected_native = True
+                        method_selected = True
                     if not marker or marker.encode() in log:
                         if sent:
                             assert b'Return to firmware ' + platform_label in log, log[-1500:]
                         assert (b'MBDATA/isos/' in log) == (expected is None)
-                        assert selected_native == native
+                        if native:
+                            assert method_selected
                         return log
                     if not sent and b'Return to firmware' in log:
                         vm.stdin.write(b'\r')

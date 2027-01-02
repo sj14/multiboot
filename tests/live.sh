@@ -63,11 +63,9 @@ echo "USB prepared in $SECONDS s"
 {
     sleep 12
     echo 'sendkey ret'
-    if [[ -n $method ]]; then
-        sleep 1
-        echo "sendkey $method"
-    fi
     if ! $windows; then
+        sleep 1
+        echo "sendkey ${method:-ret}"
         sleep 12
         if [[ ${TEST_SECOND_ENTRY:-} == yes ]]; then
             echo 'sendkey down'
