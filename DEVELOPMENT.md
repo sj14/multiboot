@@ -223,6 +223,24 @@ Both selections restored `/init` from the expected archive. The HWE installer re
 
 Keep LoadFile2 available. On Arch `ARCH_202612`, GRUB detected `/arch/boot/x86_64/initramfs_linux.img`, but the kernel never ran the supplemental init and media discovery failed. The El Torito FAT image contains a separate 85557704-byte `arch/boot/x86_64/initramfs-linux.img`. Patching ISO 9660 records cannot redirect reads of that copy. The same ISO reached the root shell with the default dynamic LoadFile2 test. A successful scan alone cannot select the boot method.
 
+### Combined EFI experiment
+
+```sh
+TEST_OVERLAY=combined BOOT_SECONDS=145 tests/early.sh --dynamic /path/ubuntu.iso /path/arch.iso /path/fedora.iso
+```
+
+`--overlay=combined` requires `mb_identify=yes`. It installs the LoadFile2 observer even when the automatic scan finds overlays. A successful scan with no matches leaves just LoadFile2 active. Invalid layouts and scan errors still abort before DVD registration.
+
+The guest's `expected initrd` line identifies the route:
+
+- `overlay /path`: the loader used the virtual file directly.
+- `checked /path`: LoadFile2 returned a buffer ending in the complete supplement, including a known overlay identity. The callback changes only the diagnostic tag and returns the actual size. The size query reserves space for a possible second supplement.
+- SHA-256 and byte count: the callback appended the supplement. Recovery needs an exact file match on the original ISO.
+
+One EFI binary reached Ubuntu Server 24.04.5 language selection (`checked`), the Arch root shell (SHA-256) and Fedora Server 45 language selection (`overlay`). A separate Debian Netinst 13.8 run with `TEST_SECOND_ENTRY=yes EXPECTED_OVERLAY=/install.amd/initrd.gz` reached the text installer (`checked`).
+
+Only a final, intact supplement is recognized. A loader that appends more archives after the overlay or transforms the buffer can still defeat identification and recovery. Use trusted test images only.
+
 This is a test-only configuration. Hashing reads the selected file once more. A loader that combines separate files or transforms the archive can produce bytes absent from the ISO. Recovery then stops without guessing. A failed recovery after replacing `/init` cannot fall back to the original init in that boot attempt.
 
 Keep GRUB for now: it already supplies exFAT, ISO 9660, SquashFS, loopback and EFI chainloading. A standalone EFI manager launching the same child loader would still need to identify the selected archive and solve Linux storage discovery after `ExitBootServices()`. Revisit that choice if firmware compatibility, the cost of maintaining GRUB patches or independent UI requirements justify replacing those facilities.

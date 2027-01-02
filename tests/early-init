@@ -47,7 +47,7 @@ recover_init() {
     } < /multiboot/args || return 1
     digest=${key#mb.initrd=}
     echo "Multiboot: expected initrd $digest $value"
-    if [ "$digest" = overlay ]; then
+    if [ "$digest" = overlay ] || [ "$digest" = checked ]; then
         # Match the primary directory records GRUB patched, including aliases.
         "$bb" mount -t iso9660 -o ro,norock,nojoliet /dev/mapper/multiboot /run/iso || return 1
         archive=/run/iso$(echo "$value" | tr A-Z a-z)

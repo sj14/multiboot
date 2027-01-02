@@ -132,6 +132,22 @@ prepare_initrd (int argc, char **argv)
   return err;
 }
 
+// The loader may pass our virtual file straight through LoadFile2.
+static int
+has_overlay (const char *buf, grub_size_t size)
+{
+  if (!identity || !overlay_count || size < length)
+    return 0;
+  const char *suffix = buf + (size - length);
+  grub_size_t slot = identity - extra;
+  for (unsigned i = 0; i < overlay_count; i++)
+    if (!grub_memcmp (suffix + slot, overlays[i].args, ID_SIZE))
+      return !grub_memcmp (suffix, extra, slot)
+             && !grub_memcmp (suffix + slot + ID_SIZE, identity + ID_SIZE,
+                              length - slot - ID_SIZE);
+  return 0;
+}
+
 static status_t __grub_efi_api
 extend (grub_efi_load_file2_t *self, node *dp, grub_efi_boolean_t policy,
         grub_efi_uintn_t *size, void *buf)
@@ -157,6 +173,15 @@ extend (grub_efi_load_file2_t *self, node *dp, grub_efi_boolean_t policy,
     return s;
   if (actual != original_size)
     return GRUB_EFI_LOAD_ERROR;
+  if (has_overlay (buf, actual))
+    {
+      // The size query reserved the worst case. Return only the loaded bytes.
+      grub_memcpy ((char *) buf + (actual - length) + (identity - extra), "checked ", 8);
+      *size = actual;
+      self->load_file = original.load_file;
+      provider = 0;
+      return GRUB_EFI_SUCCESS;
+    }
   if (identity)
     {
       grub_uint8_t digest[32];
@@ -575,7 +600,7 @@ write_blocks (block_io *io, grub_uint32_t id, grub_efi_lba_t lba,
 static block_io dvd = { 0x10000, &media, reset, read_blocks, write_blocks, flush };
 
 static grub_err_t
-boot_child (void)
+boot_child (int combined)
 {
   const char name[] = "\\EFI\\BOOT\\BOOTX64.EFI";
   struct {
@@ -612,7 +637,7 @@ boot_child (void)
   if (status != GRUB_EFI_SUCCESS)
     return grub_error (GRUB_ERR_BAD_OS, "Cannot load DVD EFI loader: %lx", (unsigned long) status);
   grub_efi_boot_services_t *bs = grub_efi_system_table->boot_services;
-  if (extra && !overlay_count)
+  if (extra && (!overlay_count || combined))
     {
       status = bs->create_event (GRUB_EFI_EVT_NOTIFY_SIGNAL, GRUB_EFI_TPL_CALLBACK,
                                  observe, 0, &event);
@@ -661,8 +686,10 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
   media.io_align = source->media->io_align;
   media.last_block = map.total / 4 - 1;
   struct search scan = { .remaining = 4096 };
-  if (target && !grub_strcmp (target, "auto"))
+  int combined = target && !grub_strcmp (target, "combined");
+  if (combined || (target && !grub_strcmp (target, "auto")))
     {
+      target = NULL;
       scan.blocks = grub_memalign (512, 9 * 2048);
       if (!scan.blocks)
         goto out;
@@ -670,7 +697,7 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
       if (media.last_block < 16 || read_iso (16, 2048, volume)
           || grub_memcmp (volume, "\1CD001\1", 7) || grub_get_unaligned16 (volume + 128) != 2048)
         grub_error (GRUB_ERR_BAD_FS, "Expected ISO 9660 primary volume");
-      else if (!scan_directory (&scan, volume + 156, 0, 0) && !scan.matches)
+      else if (!scan_directory (&scan, volume + 156, 0, 0) && !scan.matches && !combined)
         grub_error (GRUB_ERR_FILE_NOT_FOUND, "No ISO initramfs found");
       grub_free (scan.blocks);
       if (grub_errno)
@@ -678,6 +705,11 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
     }
   if (argc > 1 && prepare_initrd (argc, argv))
     goto out;
+  if (combined && !identity)
+    {
+      grub_error (GRUB_ERR_BAD_ARGUMENT, "Combined mode requires mb_identify");
+      goto out;
+    }
   tail = media.last_block + 1;
   if (scan.matches)
     {
@@ -699,7 +731,7 @@ mb_dvd (grub_command_t cmd, int argc, char **argv)
       goto out;
     }
   bs->connect_controller (device, 0, 0, 1);
-  boot_child ();
+  boot_child (combined);
   if (event)
     {
       bs->close_event (event);

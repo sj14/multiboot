@@ -26,8 +26,8 @@ trap 'rm -f -- "$work/original.img" "$work/modloop"' EXIT
 mkdir -p supplement/multiboot
 if $dynamic; then
     install -m755 "$TEST_READ_INIT" supplement/multiboot/read-init
-    if [[ ${TEST_OVERLAY:-} == auto ]]; then
-        sed '/set mb_identify=yes/a\    set auto_overlay=yes' "$config" > overlay.cfg
+    if [[ ${TEST_OVERLAY:-} == auto || ${TEST_OVERLAY:-} == combined ]]; then
+        sed "/set mb_identify=yes/a\\    set auto_overlay=$TEST_OVERLAY" "$config" > overlay.cfg
         config=$work/overlay.cfg
     elif [[ -n ${TEST_OVERLAY:-} ]]; then
         [[ $TEST_OVERLAY =~ ^/[a-zA-Z0-9._/-]+$ ]]
@@ -64,8 +64,11 @@ for iso in "${images[@]}"; do
     grep -aoF 'Multiboot: early init PID 1' "$guest/guest.log"
     grep -aoF 'before original init' "$guest/guest.log"
     if $dynamic; then
-        if [[ ${TEST_OVERLAY:-} == auto ]]; then
-            selected=$(sed -n 's/.*Multiboot: expected initrd overlay \(\/[[:graph:]]*\).*/\1/p' "$guest/guest.log")
+        route=$(sed -n 's/.*Multiboot: expected initrd \([[:graph:]]*\) .*/\1/p' "$guest/guest.log")
+        if [[ ${TEST_OVERLAY:-} == combined && $route =~ ^[0-9a-f]{64}$ ]]; then
+            [[ -z ${EXPECTED_OVERLAY:-} ]]
+        elif [[ ${TEST_OVERLAY:-} == auto || ${TEST_OVERLAY:-} == combined ]]; then
+            selected=$(sed -nE 's/.*Multiboot: expected initrd (overlay|checked) (\/[[:graph:]]*).*/\2/p' "$guest/guest.log")
             [[ -n $selected ]]
             grep -aoF "Multiboot: detected overlay $selected" "$guest/guest.log"
             grep -aoF "Multiboot: /run/iso$selected at offset" "$guest/guest.log"
@@ -75,7 +78,7 @@ for iso in "${images[@]}"; do
         elif [[ -n ${TEST_OVERLAY:-} ]]; then
             grep -aoF "Multiboot: expected initrd overlay $TEST_OVERLAY" "$guest/guest.log"
         fi
-        grep -aoE 'Multiboot: expected initrd ([0-9a-f]{64} [1-9][0-9]*|overlay)' "$guest/guest.log"
+        grep -aoE 'Multiboot: expected initrd ([0-9a-f]{64} [1-9][0-9]*|overlay|checked)' "$guest/guest.log"
         grep -aoE 'Multiboot: /run/iso/[[:print:]]+' "$guest/guest.log"
     fi
     grep -aoF 'Multiboot: restoring /init' "$guest/guest.log"
